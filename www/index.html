@@ -718,7 +718,7 @@
           <button class="btn btn-danger" id="openUnassignedModalBtn" style="display:none;" onclick="openUnassignedModal()">&#9888; Resolve Unassigned (<span id="unassignedCountBadge">0</span>)</button>
           <button class="btn btn-success" onclick="exportToExcel()">Export Excel (.xlsx)</button>
           <button class="btn btn-warn" onclick="exportToPDF()">Export PDF (.pdf)</button>
-          <button class="btn btn-outline" onclick="window.print()">Print Page</button>
+          <button class="btn btn-outline" onclick="printTimetableNative()">Print Page</button>
           <div style="display:inline-flex; align-items:center; gap:0.45rem; background:#f0fdfa; border:1px solid #99f6e4; padding:0.4rem 0.75rem; border-radius:6px;">
             <label for="affinitySlider" style="font-size:0.82rem; font-weight:700; color:#0f766e; white-space:nowrap;">Set-Affinity Match:</label>
             <input type="range" id="affinitySlider" min="0" max="100" step="5" value="50" style="width:120px; accent-color:#0f766e; cursor:pointer;" oninput="onAffinitySliderChange(this.value)">
@@ -2538,6 +2538,7 @@ function reshuffleForMaxCoverage(schedule, cfg, brokenRules = new Set()) {
     // Step 2: Reshuffle to maximize coverage
     if (unassignedSlots.length > 0) {
       reshuffleForMaxCoverage(schedule, cfg, brokenRules);
+      rebalanceLowerSubstitutionTeachers(schedule, cfg, brokenRules);
       fillRemainingSlotsPass(schedule, cfg, brokenRules, false, false);
       unassignedSlots = collectUnassignedSlots(schedule);
     }
@@ -2555,6 +2556,95 @@ function reshuffleForMaxCoverage(schedule, cfg, brokenRules = new Set()) {
     // Step 4: Rule-break popup if still unassigned
     if (unassignedSlots.length > 0) {
       openUnassignedModal();
+    }
+  }
+}
+
+function rebalanceLowerSubstitutionTeachers(schedule, cfg, brokenRules = new Set()) {
+  const pool = rebuildPoolFromSchedule(schedule, cfg, brokenRules, false);
+  const underLoaded = pool
+    .filter(t => !t.isSpecialOnePeriod && t.ruleType !== 'CUSTOM_MAX' && (t.assignedH1 + t.assignedH2) < t.targetTotal)
+    .sort((a, b) => (a.assignedH1 + a.assignedH2) - (b.assignedH1 + b.assignedH2));
+
+  if (underLoaded.length === 0) return;
+
+  schedule.forEach(row => {
+    for (let pIdx = 0; pIdx < Math.min(cfg.total, row.periods.length); pIdx++) {
+      const slot = row.periods[pIdx];
+      if (!slot || slot.isNoSub || slot.teacher === 'NO SUB' || !Array.isArray(slot.assignments)) continue;
+      const pNum = pIdx + 1;
+      const isFirstHalf = pNum <= cfg.pre;
+
+      slot.assignments.forEach((item, subIdx) => {
+        if (item && item.teacher === 'UNASSIGNED') {
+          const cand = underLoaded.find(t =>
+            !t.assignedPeriods[pNum] &&
+            !t.absentPeriods.includes(pNum) &&
+            !(pNum === 1 && t.noPeriod1) &&
+            isSetEligibleForTeacher(t, row.classes) &&
+            (t.assignedH1 + t.assignedH2) < t.maxTotal &&
+            (isFirstHalf ? t.assignedH1 < t.maxH1 : t.assignedH2 < t.maxH2)
+          );
+          if (cand) {
+            const matched = teachesSet(cand, row.classes);
+            cand.assignedPeriods[pNum] = row.setName;
+            cand.assignedSlots++;
+            if (matched) cand.matchedSlots++;
+            if (isFirstHalf) cand.assignedH1++; else cand.assignedH2++;
+            slot.assignments[subIdx] = { teacher: cand.name, isMatch: matched, brokenRule: 'REBALANCE' };
+          }
+        }
+      });
+      slot.teacher = slot.assignments.map(x => x.teacher).join(" + ");
+      slot.isMatch = slot.assignments.some(x => x.isMatch);
+    }
+  });
+
+  for (const lowTr of underLoaded) {
+    if ((lowTr.assignedH1 + lowTr.assignedH2) >= lowTr.targetTotal) continue;
+
+    for (let rIdx = 0; rIdx < schedule.length; rIdx++) {
+      const row = schedule[rIdx];
+      if (!isSetEligibleForTeacher(lowTr, row.classes)) continue;
+
+      for (let pIdx = 0; pIdx < Math.min(cfg.total, row.periods.length); pIdx++) {
+        const slot = row.periods[pIdx];
+        if (!slot || slot.isNoSub || slot.teacher === 'NO SUB' || !Array.isArray(slot.assignments)) continue;
+        const pNum = pIdx + 1;
+        const isFirstHalf = pNum <= cfg.pre;
+
+        if (lowTr.assignedPeriods[pNum]) continue;
+        if (lowTr.absentPeriods.includes(pNum)) continue;
+        if (pNum === 1 && lowTr.noPeriod1) continue;
+        if (isFirstHalf ? lowTr.assignedH1 >= lowTr.maxH1 : lowTr.assignedH2 >= lowTr.maxH2) continue;
+
+        const subIdx = slot.assignments.findIndex(a => {
+          if (!a || a.teacher === 'UNASSIGNED' || a.teacher === lowTr.name) return false;
+          const curTr = pool.find(x => x.name === a.teacher);
+          return curTr && !curTr.isSpecialOnePeriod && (curTr.assignedH1 + curTr.assignedH2) > curTr.targetTotal;
+        });
+
+        if (subIdx >= 0) {
+          const oldName = slot.assignments[subIdx].teacher;
+          const oldTr = pool.find(x => x.name === oldName);
+          delete oldTr.assignedPeriods[pNum];
+          oldTr.assignedSlots = Math.max(0, oldTr.assignedSlots - 1);
+          if (isFirstHalf) oldTr.assignedH1 = Math.max(0, oldTr.assignedH1 - 1);
+          else oldTr.assignedH2 = Math.max(0, oldTr.assignedH2 - 1);
+
+          const matched = teachesSet(lowTr, row.classes);
+          lowTr.assignedPeriods[pNum] = row.setName;
+          lowTr.assignedSlots++;
+          if (matched) lowTr.matchedSlots++;
+          if (isFirstHalf) lowTr.assignedH1++; else lowTr.assignedH2++;
+
+          slot.assignments[subIdx] = { teacher: lowTr.name, isMatch: matched, brokenRule: 'SHUFFLE' };
+          slot.teacher = slot.assignments.map(x => x.teacher).join(" + ");
+          slot.isMatch = slot.assignments.some(x => x.isMatch);
+          break;
+        }
+      }
+      if ((lowTr.assignedH1 + lowTr.assignedH2) >= lowTr.targetTotal) break;
     }
   }
 }
@@ -3015,7 +3105,60 @@ function renderTimetableView() {
 // ============================================================================
 // EXPORT TO EXCEL (.xlsx) & PDF (.pdf)
 // ============================================================================
-function exportToExcel() {
+function isCapacitorNativeReady() {
+  const cap = window.Capacitor;
+  return Boolean(
+    cap &&
+    typeof cap.isNativePlatform === 'function' &&
+    cap.isNativePlatform() &&
+    cap.Plugins &&
+    cap.Plugins.Filesystem &&
+    cap.Plugins.Share
+  );
+}
+
+function uint8ToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function saveBinaryExportAndroid(filename, mimeType, bytesOrBase64, isBase64 = false) {
+  const base64Data = isBase64 ? bytesOrBase64 : uint8ToBase64(bytesOrBase64);
+
+  if (isCapacitorNativeReady()) {
+    const { Filesystem, Share } = window.Capacitor.Plugins;
+    const writeRes = await Filesystem.writeFile({
+      path: filename,
+      data: base64Data,
+      directory: 'CACHE'
+    });
+    await Share.share({
+      title: filename,
+      text: filename,
+      url: writeRes.uri,
+      dialogTitle: 'Save or Share File'
+    });
+    return;
+  }
+
+  if (window.AndroidExport && typeof window.AndroidExport.saveBase64File === 'function') {
+    window.AndroidExport.saveBase64File(filename, mimeType, base64Data);
+    return;
+  }
+
+  const link = document.createElement('a');
+  link.href = `data:${mimeType};base64,${base64Data}`;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+async function exportToExcel() {
   if (!appState.generatedSchedule || appState.generatedSchedule.length === 0) {
     alert("Please generate the timetable first.");
     return;
@@ -3058,10 +3201,18 @@ function exportToExcel() {
   ws2['!cols'] = [{wch:20},{wch:12},{wch:16},{wch:16},{wch:16},{wch:18},{wch:24},{wch:40}];
   XLSX.utils.book_append_sheet(wb, ws2, "Teacher Workload");
 
-  XLSX.writeFile(wb, `Substitution_Timetable_${dateVal}.xlsx`);
+  const filename = `Substitution_Timetable_${dateVal}.xlsx`;
+  const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  try {
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    await saveBinaryExportAndroid(filename, mime, new Uint8Array(wbout), false);
+  } catch (err) {
+    XLSX.writeFile(wb, filename);
+  }
 }
 
-function exportToPDF() {
+async function exportToPDF() {
   if (!appState.generatedSchedule || appState.generatedSchedule.length === 0) {
     alert("Please generate the timetable first.");
     return;
@@ -3100,7 +3251,27 @@ ${p.shortTime}` : p.label);
     styles: { fontSize: 8.5, cellPadding: 4 }
   });
 
-  doc.save(`Substitution_Timetable_${dateVal}.pdf`);
+  const filename = `Substitution_Timetable_${dateVal}.pdf`;
+  try {
+    const dataUri = doc.output('datauristring');
+    const base64Pdf = dataUri.split(',')[1];
+    await saveBinaryExportAndroid(filename, 'application/pdf', base64Pdf, true);
+  } catch (err) {
+    doc.save(filename);
+  }
+}
+
+async function printTimetableNative() {
+  if (isCapacitorNativeReady() && window.Capacitor.Plugins.Printer) {
+    const content = document.getElementById('generatedTable')?.outerHTML || '';
+    await window.Capacitor.Plugins.Printer.print({ content });
+    return;
+  }
+  if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+    await exportToPDF();
+    return;
+  }
+  window.print();
 }
 
 // ============================================================================
