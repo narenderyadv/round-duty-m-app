@@ -23,6 +23,13 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Sync root web files to www
+        run: |
+          mkdir -p www
+          cp -f index.html www/index.html
+          cp -f manifest.json www/manifest.json
+          cp -f sw.js www/sw.js
+
       - name: Install dependencies
         run: npm install
 
