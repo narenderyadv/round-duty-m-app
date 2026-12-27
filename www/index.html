@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>School Substitution & Combined-Class Timetable Manager</title>
+<!-- SheetJS for Excel (.xlsx / .xls) Upload & Export -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+  if (typeof XLSX === 'undefined') {
+    var s = document.createElement('script');
+    s.src = 'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js';
+    document.head.appendChild(s);
+  }
+</script>
+<!-- jsPDF & AutoTable for PDF Export -->
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root {
+    --primary: #1e3a8a;
+    --primary-light: #3b82f6;
+    --accent: #0f766e;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #cbd5e1;
+    --danger: #dc2626;
+    --warn: #d97706;
+    --success: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 0;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%);
+    color: #fff;
+    padding: 1rem 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  header h1 { margin: 0; font-size: 1.3rem; }
+  header p { margin: 0.2rem 0 0; font-size: 0.84rem; color: #cbd5e1; }
+  .header-controls { display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap; }
+  .header-controls input, .header-controls select {
+    padding: 0.45rem 0.7rem;
+    border-radius: 6px;
+    border: 1px solid #475569;
+    background: #1e293b;
+    color: #fff;
+    font-size: 0.9rem;
+  }
+
+  .upload-banner {
+    background: #eff6ff;
+    border-bottom: 2px solid #93c5fd;
+    padding: 0.8rem 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.85rem;
+  }
+  .upload-banner-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .upload-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: #fff;
+    border: 2px dashed #2563eb;
+    padding: 0.4rem 0.75rem;
+    border-radius: 8px;
+    flex-wrap: wrap;
+  }
+  .upload-box input[type="file"] {
+    font-size: 0.84rem;
+    color: #1e293b;
+    max-width: 220px;
+  }
+  .photo-ocr-box {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 1rem;
+  }
+  .photo-ocr-box textarea {
+    width: 100%;
+    min-height: 92px;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85rem;
+    margin-top: 0.5rem;
+    background: #fff;
+  }
+  .ocr-preview-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.6rem;
+  }
+  .ocr-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 14px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border: 1px solid rgba(0,0,0,0.1);
+  }
+  .ocr-chip.ok { background: #dcfce7; color: #166534; }
+  .ocr-chip.warn { background: #fef3c7; color: #92400e; }
+  .ocr-chip.err { background: #fee2e2; color: #991b1b; }
+  .saved-indicator {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #0f766e;
+    background: #ccfbf1;
+    padding: 0.35rem 0.75rem;
+    border-radius: 20px;
+  }
+
+  nav.tabs {
+    background: #fff;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    overflow-x: auto;
+    padding: 0 1rem;
+    gap: 0.35rem;
+  }
+  nav.tabs button {
+    padding: 0.85rem 1.1rem;
+    border: none;
+    background: transparent;
+    font-weight: 700;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+    font-size: 0.92rem;
+  }
+  nav.tabs button.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    background: #f8fafc;
+  }
+  .container {
+    max-width: 1400px;
+    margin: 1.25rem auto;
+    padding: 0 1rem;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .card {
+    background: var(--card);
+    border-radius: 10px;
+    padding: 1.15rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    border: 1px solid #e2e8f0;
+  }
+  .card h2 {
+    margin: 0 0 0.85rem;
+    font-size: 1.08rem;
+    color: var(--primary);
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 0.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.15rem; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; }
+  .form-row { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: flex-end; margin-bottom: 0.75rem; }
+  .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+  .form-group label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  input[type="text"], input[type="number"], input[type="date"], input[type="time"], select {
+    padding: 0.5rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.9rem;
+    background: #fff;
+  }
+  .btn {
+    padding: 0.55rem 0.95rem;
+    border: none;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.88rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: opacity 0.15s;
+  }
+  .btn:hover { opacity: 0.9; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-warn { background: var(--warn); color: #fff; }
+  .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+  .btn-sm { padding: 0.32rem 0.65rem; font-size: 0.8rem; }
+
+  .pill-pool { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; min-height: 44px; }
+  .class-pill {
+    padding: 0.42rem 0.85rem;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.86rem;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .class-pill.selected {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .class-pill .del-x {
+    color: var(--danger);
+    font-weight: bold;
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 50%;
+  }
+  .class-pill.selected .del-x { color: #fecaca; }
+
+  .set-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    color: #1e3a8a;
+    padding: 0.5rem 0.85rem;
+    border-radius: 8px;
+    font-weight: 700;
+    margin: 0.3rem 0;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 0.5rem 0.65rem;
+    text-align: left;
+  }
+  th {
+    background: #f8fafc;
+    font-weight: 700;
+    color: #1e293b;
+  }
+  tr:nth-child(even) td { background: #fcfcfd; }
+  .badge {
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .badge-present { background: #dcfce7; color: #166534; }
+  .badge-absent { background: #fee2e2; color: #991b1b; }
+  .badge-half { background: #fef3c7; color: #92400e; }
+  .badge-special { background: #fae8ff; color: #86198f; }
+
+  .period-checks { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+  .period-checks label {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: #f1f5f9;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    border: 1px solid #cbd5e1;
+  }
+  .recess-sep { border-right: 3px solid #f59e0b !important; }
+  .nosub-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+  }
+  .nosub-pill.active {
+    background: #dc2626;
+    color: #fff;
+    border-color: #991b1b;
+  }
+  .set-no-sub-cell {
+    background: #fff1f2 !important;
+    color: #9f1239;
+    font-weight: 700;
+    font-style: italic;
+  }
+  .sub-count-ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: #e0f2fe;
+    color: #075985;
+    border: 1px solid #7dd3fc;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 0.76rem;
+    font-weight: 700;
+  }
+  .sub-count-ctrl select {
+    padding: 1px 4px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    border: 1px solid #38bdf8;
+    border-radius: 4px;
+    background: #fff;
+    color: #0f172a;
+  }
+  .multi-tr-line { display: block; line-height: 1.3; }
+  .multi-tr-line + .multi-tr-line {
+    border-top: 1px dashed #cbd5e1;
+    margin-top: 2px;
+    padding-top: 2px;
+  }
+  .summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    background: #eff6ff;
+    padding: 0.85rem 1rem;
+    border-radius: 8px;
+    border: 1px solid #bfdbfe;
+    margin-bottom: 1rem;
+  }
+  .stat-box {
+    background: #fff;
+    padding: 0.5rem 0.9rem;
+    border-radius: 6px;
+    border: 1px solid #dbeafe;
+  }
+  .stat-box span { display: block; font-size: 0.75rem; color: var(--muted); }
+  .stat-box strong { font-size: 1.05rem; color: var(--primary); }
+  .match-tag {
+    display: inline-block;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 0.7rem;
+    padding: 1px 4px;
+    border-radius: 3px;
+    margin-left: 4px;
+  }
+  .teacher-summary-chip {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin: 2px;
+    border: 1px solid rgba(0,0,0,0.08);
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.62);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    padding: 1rem;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: #fff;
+    border-radius: 12px;
+    max-width: 720px;
+    width: 100%;
+    max-height: 88vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 45px rgba(0,0,0,0.28);
+    border: 1px solid #cbd5e1;
+    padding: 1.35rem 1.5rem;
+  }
+  .rule-break-card {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 0.75rem 0.9rem;
+    margin-bottom: 0.6rem;
+    background: #f8fafc;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.65rem;
+    cursor: pointer;
+  }
+
+  @page {
+    size: A4 landscape;
+    margin: 28pt 32pt 28pt 32pt;
+  }
+  @media print {
+    header, .upload-banner, nav.tabs, .no-print,
+    #allocationStats, #chartHeadingTitle, #tab-timetable > .card > p,
+    #tab-timetable > .card + .card { display: none !important; }
+    body { background: #fff !important; color: #0f172a !important; }
+    .container { max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
+    .tab-panel { display: none !important; }
+    #tab-timetable { display: block !important; }
+    .card { box-shadow: none !important; border: none !important; padding: 0 !important; margin: 0 !important; }
+    #tab-timetable .card::before {
+      content: "School Substitution & Combined-Class Timetable";
+      display: block;
+      font-size: 15pt;
+      font-weight: 700;
+      color: #1e3a8a;
+      margin-bottom: 4pt;
+    }
+    #timetableMeta {
+      display: block !important;
+      font-size: 10pt !important;
+      font-weight: 400 !important;
+      color: #505050 !important;
+      margin-bottom: 12pt;
+    }
+    #generatedTable {
+      width: 100% !important;
+      border-collapse: collapse !important;
+      font-size: 8.5pt !important;
+    }
+    #generatedTable th, #generatedTable td {
+      border: 1px solid #cbd5e1 !important;
+      padding: 4pt !important;
+      background: #fff !important;
+      color: #0f172a !important;
+    }
+    #generatedTable th {
+      background: #1e3a8a !important;
+      color: #fff !important;
+      font-weight: 700 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .recess-sep { border-right: 1px solid #cbd5e1 !important; }
+    .match-tag { background: transparent !important; color: #0f172a !important; padding: 0 !important; }
+  }
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e3a8a">
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').then(reg => reg.update()).catch(() => {});
+    });
+  }
+</script>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Smart Substitution & Combined-Class Timetable</h1>
+    <p>Excel Upload (<code>Tr_seprete</code> / <code>Tr_seperate</code> / <code>daywise</code>) &bull; Persistent Storage &bull; Fair Half-Day Balancing</p>
+  </div>
+  <div class="header-controls">
+    <label style="font-size:0.82rem;">Date:</label>
+    <input type="date" id="scheduleDate">
+    <label style="font-size:0.82rem;">Day:</label>
+    <select id="daySelect">
+      <option value="1">Day 1 (Monday)</option>
+      <option value="2">Day 2 (Tuesday)</option>
+      <option value="3">Day 3 (Wednesday)</option>
+      <option value="4">Day 4 (Thursday)</option>
+      <option value="5">Day 5 (Friday)</option>
+      <option value="6">Day 6 (Saturday)</option>
+    </select>
+  </div>
+</header>
+
+<div class="upload-banner no-print">
+  <div class="upload-banner-left">
+    <strong style="color:#1e3a8a; font-size:0.92rem;">Upload Timetable Excel:</strong>
+    <div class="upload-box">
+      <input type="file" id="topExcelInput" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onchange="handleExcelUpload('topExcelInput')">
+      <button type="button" class="btn btn-primary btn-sm" onclick="handleExcelUpload('topExcelInput')">Extract & Save Teachers/Classes</button>
+    </div>
+  </div>
+  <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+    <span class="saved-indicator" id="topSavedStatus">Saved in Browser: 57 Teachers | 29 Classes</span>
+    <button type="button" class="btn btn-outline btn-sm" onclick="resetToDefaultData()">Reset to Preloaded Excel</button>
+  </div>
+</div>
+
+<div class="upload-banner no-print" style="background:#f8fafc; border-bottom:1px solid #cbd5e1; padding:0.65rem 1.5rem;">
+  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.8rem; width:100%; justify-content:space-between;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.7rem;">
+      <strong style="color:#0f766e; font-size:0.9rem;">Periods &amp; Timing:</strong>
+      <label style="font-size:0.82rem; font-weight:600; color:#334155;">
+        Total Periods:
+        <select id="totalPeriodsSelect" onchange="onTotalPeriodsChange(this.value)" style="padding:0.3rem 0.55rem; font-weight:700; margin-left:3px;">
+          <option value="8" selected>8 Periods (Default P1–P8)</option>
+          <option value="7">7 Periods (With Time)</option>
+          <option value="6">6 Periods (With Time)</option>
+          <option value="5">5 Periods (With Time)</option>
+          <option value="4">4 Periods (With Time)</option>
+          <option value="3">3 Periods (With Time)</option>
+          <option value="2">2 Periods (With Time)</option>
+        </select>
+      </label>
+      <label style="font-size:0.82rem; font-weight:600; color:#334155;">
+        1st Start:
+        <input type="time" id="firstStartTimeInput" value="08:20" onchange="onScheduleTimesChange()" style="padding:0.25rem 0.45rem; font-weight:700; margin-left:3px; border:1px solid var(--border); border-radius:6px;">
+      </label>
+      <label style="font-size:0.82rem; font-weight:600; color:#334155;">
+        Before Recess:
+        <input type="number" id="preRecessInput" min="1" max="6" value="4" onchange="onRecessSplitChange()" style="width:54px; padding:0.3rem 0.45rem; font-weight:700; margin-left:3px;">
+      </label>
+      <span style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:0.22rem 0.55rem; border-radius:6px; font-size:0.78rem; font-weight:700; display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap;">
+        Recess:
+        <input type="time" id="recessStartTimeInput" value="11:00" onchange="onScheduleTimesChange()" style="padding:0.18rem 0.35rem; font-weight:700; border:1px solid #f59e0b; border-radius:4px; background:#fff; color:#92400e;">
+        <span>–</span>
+        <input type="time" id="recessEndTimeInput" value="11:20" onchange="onScheduleTimesChange()" style="padding:0.18rem 0.35rem; font-weight:700; border:1px solid #f59e0b; border-radius:4px; background:#fff; color:#92400e;">
+      </span>
+      <label style="font-size:0.82rem; font-weight:600; color:#334155;">
+        After Recess:
+        <input type="number" id="postRecessInput" min="1" max="6" value="4" onchange="onRecessSplitChange()" style="width:54px; padding:0.3rem 0.45rem; font-weight:700; margin-left:3px;">
+      </label>
+      <label style="font-size:0.82rem; font-weight:600; color:#334155;">
+        Last End:
+        <input type="time" id="lastEndTimeInput" value="14:00" onchange="onScheduleTimesChange()" style="padding:0.25rem 0.45rem; font-weight:700; margin-left:3px; border:1px solid var(--border); border-radius:6px;">
+      </label>
+      <label style="font-size:0.82rem; font-weight:700; color:#991b1b; background:#fee2e2; border:1px solid #fca5a5; padding:0.25rem 0.55rem; border-radius:6px;">
+        Max Periods Cap / Teacher:
+        <select id="globalMaxCapSelect" onchange="onGlobalMaxCapChange(this.value)" style="padding:0.2rem 0.45rem; font-weight:700; margin-left:4px; border-color:#f87171;">
+          <option value="0" selected>No Global Cap (Auto)</option>
+          <option value="1">Max 1 Period</option>
+          <option value="2">Max 2 Periods</option>
+          <option value="3">Max 3 Periods</option>
+          <option value="4">Max 4 Periods</option>
+          <option value="5">Max 5 Periods</option>
+          <option value="6">Max 6 Periods</option>
+          <option value="7">Max 7 Periods</option>
+          <option value="8">Max 8 Periods</option>
+        </select>
+      </label>
+      <label style="font-size:0.78rem; color:#475569; display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+        <input type="checkbox" id="alwaysShowTimeCheck" onchange="onAlwaysShowTimeChange(this.checked)">
+        Show time for 8 periods too
+      </label>
+    </div>
+    <div id="periodTimingPreview" style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center; font-size:0.76rem;"></div>
+  </div>
+</div>
+
+<nav class="tabs" id="mainTabsNav">
+  <button type="button" class="active" data-tab="tab-classes" onclick="switchTab('tab-classes', this)">1. Classes & Sets</button>
+  <button type="button" data-tab="tab-attendance" onclick="switchTab('tab-attendance', this)">2. Attendance & Leave Rules</button>
+  <button type="button" data-tab="tab-timetable" onclick="switchTab('tab-timetable', this)">3. Generated Timetable & Export</button>
+  <button type="button" data-tab="tab-teachers" onclick="switchTab('tab-teachers', this)">4. Teachers Directory & Manual Entry</button>
+</nav>
+
+<div class="container">
+  <!-- TAB 1: CLASSES & SETS -->
+  <div id="tab-classes" class="tab-panel active">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Pool of Classes (Add / Delete / Select for Set)</h2>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="newClassName">New Class Name (e.g., VI E, IX E)</label>
+            <input type="text" id="newClassName" placeholder="Enter class name..." onkeydown="if(event.key==='Enter'){event.preventDefault();addClass();}">
+          </div>
+          <button type="button" class="btn btn-primary" onclick="addClass()">+ Add Class</button>
+        </div>
+        <p style="font-size:0.82rem; color:var(--muted); margin:0.35rem 0;">
+          Tap classes below to select them, then press <strong>Create Set from Selected Classes</strong> to join them. Tap <strong>&times;</strong> to delete a class.
+        </p>
+        <div id="classPoolContainer" class="pill-pool"></div>
+        <div class="form-row" style="margin-top:1rem;">
+          <button type="button" class="btn btn-accent" onclick="createClassSet()">Create Set from Selected Classes</button>
+          <button type="button" class="btn btn-outline" onclick="createIndividualSetsForAll()">Auto-Create Single Sets for Remaining Classes</button>
+          <button type="button" class="btn btn-outline" onclick="clearSelectedPills()">Clear Selection</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Active Class Sets (Timetable Rows)</span>
+          <button type="button" class="btn btn-danger btn-sm" onclick="clearAllSets()">Clear All Sets</button>
+        </h2>
+        <p style="font-size:0.82rem; color:var(--muted); margin-top:0;">
+          Set <strong>Teachers/Period</strong> (1–6) on any class set or toggle <strong>No Sub</strong> per period.
+        </p>
+        <div id="activeSetsContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: ATTENDANCE & LEAVE -->
+  <div id="tab-attendance" class="tab-panel">
+    <div class="card">
+      <h2>
+        <span>Select Absent / Half-Day / Partial-Absent Teachers</span>
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <input type="text" id="attendanceSearch" placeholder="Filter teacher..." oninput="renderAttendanceTable()">
+          <button type="button" class="btn btn-outline btn-sm" onclick="resetAllAttendance()">Reset All to Present</button>
+        </div>
+      </h2>
+      <div class="photo-ocr-box no-print">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.6rem;">
+          <div>
+            <strong style="color:var(--primary); font-size:0.96rem;">Quick Attendance Entry (Multi-Line Names)</strong>
+            <div style="font-size:0.8rem; color:var(--muted);">
+              <code>Name A</code> (Full Day Absent), <code>Name 1st</code> (1st Half Absent), <code>Name 2nd</code> (2nd Half Absent), or <code>Name p1-p4 0/2</code>.
+            </div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:0.45rem; align-items:center;">
+            <button type="button" class="btn btn-success btn-sm" onclick="applyPhotoAttendanceText()">&#10003; Apply for Attendance</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearPhotoAttendanceDraft()">Clear</button>
+          </div>
+        </div>
+        <div id="photoOcrStatus" style="font-size:0.82rem; font-weight:600; color:var(--accent); margin-top:0.45rem;"></div>
+        <textarea id="photoOcrText" placeholder="Vikram A&#10;Sunita 1st&#10;Rajesh 2nd&#10;Narender p1-p4 0/2" oninput="previewPhotoAttendanceText()"></textarea>
+        <div id="photoOcrPreview" class="ocr-preview-list"></div>
+      </div>
+      <div class="summary-bar" id="attendanceSummaryBar"></div>
+      <div id="selectedLeaveDisplay" style="background:#fff7ed; border:1px solid #fdba74; border-radius:8px; padding:0.75rem 1rem; margin-bottom:1rem; font-size:0.86rem;"></div>
+      <div style="overflow-x:auto; max-height:540px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Teacher Name</th>
+              <th>Attendance Status</th>
+              <th>Absent Periods (For Partial Leave)</th>
+              <th id="attHalfQuotaTh">Custom Quota (1st Half / 2nd Half)</th>
+              <th>Max Limit / Rule</th>
+              <th>Designation</th>
+            </tr>
+          </thead>
+          <tbody id="attendanceTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card"><h2>Present Teachers (Full Day)</h2><div id="presentListBox" style="font-size:0.85rem; max-height:220px; overflow-y:auto;"></div></div>
+      <div class="card"><h2>Half-Day & Partial Present Teachers</h2><div id="halfPartialListBox" style="font-size:0.85rem; max-height:220px; overflow-y:auto;"></div></div>
+      <div class="card"><h2>Full-Day Absent Teachers</h2><div id="absentListBox" style="font-size:0.85rem; max-height:220px; overflow-y:auto;"></div></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: TIMETABLE & EXPORT -->
+  <div id="tab-timetable" class="tab-panel">
+    <div class="card">
+      <div class="form-row no-print" style="justify-content:space-between; align-items:center;">
+        <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="btn btn-primary" onclick="generateTimetable()">Generate / Re-Balance Timetable</button>
+          <button type="button" class="btn btn-danger" id="openUnassignedModalBtn" style="display:none;" onclick="openUnassignedModal()">&#9888; Resolve Unassigned (<span id="unassignedCountBadge">0</span>)</button>
+          <button type="button" class="btn btn-success" onclick="exportToExcel()">Export Excel (.xlsx)</button>
+          <button type="button" class="btn btn-warn" onclick="exportToPDF()">Export PDF (.pdf)</button>
+          <button type="button" class="btn btn-outline" onclick="printTimetableNative()">Print Page</button>
+          <div style="display:inline-flex; align-items:center; gap:0.45rem; background:#f0fdfa; border:1px solid #99f6e4; padding:0.4rem 0.75rem; border-radius:6px;">
+            <label for="affinitySlider" style="font-size:0.82rem; font-weight:700; color:#0f766e; white-space:nowrap;">Set-Affinity Match:</label>
+            <input type="range" id="affinitySlider" min="0" max="100" step="5" value="50" style="width:120px; accent-color:#0f766e; cursor:pointer;" oninput="onAffinitySliderChange(this.value)">
+            <strong id="affinitySliderVal" style="font-size:0.84rem; color:#0f766e; min-width:36px;">50%</strong>
+          </div>
+        </div>
+        <div id="timetableMeta" style="font-weight:700; color:var(--primary);"></div>
+      </div>
+
+      <div id="allocationStats" class="summary-bar"></div>
+
+      <h3 id="chartHeadingTitle" style="margin:0.8rem 0 0.4rem; color:#1e293b;">8-Period Class Set Substitution & Arrangement Chart</h3>
+      <p style="font-size:0.8rem; color:var(--muted); margin-top:0;">
+        <span class="match-tag">★ Class Teacher Match</span> indicates teacher teaches at least one class in the set.
+      </p>
+      <div style="overflow-x:auto;">
+        <table id="generatedTable">
+          <thead id="generatedTableHead"></thead>
+          <tbody id="generatedTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Teacher Workload & Half-Wise Balance Summary</h2>
+      <div style="overflow-x:auto; max-height:420px;">
+        <table id="workloadTable">
+          <thead>
+            <tr>
+              <th>Teacher Name</th>
+              <th>Designation</th>
+              <th>Status</th>
+              <th id="wkHalf1Th">1st Half (P1–P4)</th>
+              <th id="wkHalf2Th">2nd Half (P5–P8)</th>
+              <th>Total Assigned</th>
+              <th>Allowed Cap / Target</th>
+              <th>Assigned Classes & Periods</th>
+            </tr>
+          </thead>
+          <tbody id="workloadTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: TEACHERS DIRECTORY -->
+  <div id="tab-teachers" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Upload Excel Timetable (<code>Tr_seperate</code> or <code>daywise</code>)</h2>
+        <div class="form-row">
+          <input type="file" id="tabExcelInput" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onchange="handleExcelUpload('tabExcelInput')">
+          <button type="button" class="btn btn-primary" onclick="handleExcelUpload('tabExcelInput')">Extract & Save Data</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="resetToDefaultData()">Restore Preloaded Excel Data</button>
+        </div>
+        <div id="uploadStatus" style="font-size:0.85rem; color:var(--accent); font-weight:600; margin-top:0.5rem;"></div>
+      </div>
+
+      <div class="card">
+        <h2>Add Teacher Manually</h2>
+        <div class="form-row">
+          <div class="form-group"><label>Teacher Name</label><input type="text" id="manualTrName" placeholder="e.g., Sunita Sharma"></div>
+          <div class="form-group">
+            <label>Designation</label>
+            <select id="manualTrDesig">
+              <option value="PGT">PGT</option><option value="TGT">TGT</option><option value="PRT">PRT</option>
+              <option value="LA">LA</option><option value="SET">SET</option><option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Rule to Apply</label>
+            <select id="manualTrRule" onchange="onManualTrRuleChange()">
+              <option value="STANDARD">Standard Fair Share (Auto)</option>
+              <option value="SPECIAL_LAST">Special: Min 1, Extra After Gen (Auto)</option>
+              <option value="ONE_PERIOD_ONLY">Special: 1 Period Only (Max 1)</option>
+              <option value="ONE_LESS_NO_P1">1 Period Less &amp; No Period 1</option>
+              <option value="UPTO_8TH_ONLY">Upto Class 8th Only (VI–VIII)</option>
+              <option value="SPECIAL_UPTO_8TH">Special (Min 1 / Max 1) + Upto Class 8th Only</option>
+              <option value="SPECIFIC_CLASSES">Specific Classes Only</option>
+              <option value="CUSTOM_MAX">Custom Max Substitutions</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Max Subs</label><input type="number" id="manualTrMax" min="0" max="12" placeholder="Auto"></div>
+          <div class="form-group" id="manualTrClassesGroup" style="display:none; min-width:200px;"><label>Allowed Classes</label><input type="text" id="manualTrAllowedClasses" placeholder="e.g., XI B, XII B"></div>
+          <button type="button" class="btn btn-success" onclick="addManualTeacher()">+ Add Teacher</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Saved Teachers Directory (<span id="teacherCountBadge">0</span>)</h2>
+      <div style="overflow-x:auto; max-height:480px;">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Teacher Name</th><th>Designation</th><th>Max Subs</th><th>Special Rule</th><th>Classes Taught</th><th>Action</th></tr>
+          </thead>
+          <tbody id="teachersDirectoryBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_CLASSES = ["VI A", "VI B", "VI C", "VI D", "VII A", "VII B", "VII C", "VIII A", "VIII B", "VIII C", "VIII D", "IX A", "IX B", "IX C", "IX D", "X A", "X B", "X C", "X D", "XI A", "XI B", "XI C", "XI D", "XI E", "XII A", "XII B", "XII C", "XII D", "XII E"];
+
+const DEFAULT_TEACHERS = [
+  {"name": "Vikram", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI A", "XII A", "XII E"]},
+  {"name": "Sunita", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI B", "XI E", "XII B"]},
+  {"name": "Sujata", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI A", "XII A", "XII E"]},
+  {"name": "Hemant", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI B", "XI E", "XII B"]},
+  {"name": "Dinesh E", "designation": "PGT", "maxSubs": null, "classesTaught": ["VII C", "XI B", "XI D", "XII A", "XII D"]},
+  {"name": "Sushil", "designation": "PGT", "maxSubs": null, "classesTaught": ["IX A", "XI A", "XI C", "XII B", "XII C"]},
+  {"name": "Usha", "designation": "PGT", "maxSubs": null, "classesTaught": ["VI D", "VIII B", "VIII D", "XII E"]},
+  {"name": "Anita H", "designation": "PGT", "maxSubs": null, "classesTaught": ["VIII A", "XI A", "XI C", "XII A", "XII C"]},
+  {"name": "Arun", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI A", "XI C", "XII A", "XII B", "XII C"]},
+  {"name": "Yogesh", "designation": "PGT", "maxSubs": null, "classesTaught": ["VI D", "XI A", "XII A"]},
+  {"name": "Kavita", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI B", "XI E", "XII B"]},
+  {"name": "Preeti Hooda", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI A", "XII A", "XII E"]},
+  {"name": "Santosh", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI C", "XI D", "XII C", "XII D"]},
+  {"name": "Ajay", "designation": "PGT", "maxSubs": null, "classesTaught": ["XI C", "XI D", "XII C", "XII D"]},
+  {"name": "Pinki", "designation": "PGT", "maxSubs": null, "classesTaught": ["VI A", "XI C", "XII C"]},
+  {"name": "Rajesh", "designation": "PGT", "maxSubs": null, "classesTaught": ["VII B", "VIII C", "XI D", "XII D"]},
+  {"name": "Amit", "designation": "PGT", "maxSubs": null, "classesTaught": ["IX A", "IX B", "XI D", "XII A", "XII D"]},
+  {"name": "Priyanka", "designation": "PGT", "maxSubs": null, "classesTaught": ["VIII B", "XI A", "XI C", "XII C"]},
+  {"name": "Ramesh", "designation": "TGT", "maxSubs": null, "classesTaught": ["VI B", "VII A", "VII B", "VIII B", "X A"]},
+  {"name": "Geeta", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX C", "IX D", "VI C", "VIII C", "X B"]},
+  {"name": "Neeti", "designation": "TGT", "maxSubs": null, "classesTaught": ["VI A", "VI D", "VII C", "VIII D", "X C"]},
+  {"name": "Promilla", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "IX B", "VI C", "VIII A"]},
+  {"name": "Dinesh M", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX B", "IX C", "IX D", "VII C", "VIII A"]},
+  {"name": "Naveen m", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "VII A", "VIII B", "VIII C", "X C"]},
+  {"name": "Priyanka m", "designation": "TGT", "maxSubs": null, "classesTaught": []},
+  {"name": "Jyoti Rana", "designation": "TGT", "maxSubs": null, "classesTaught": ["VI C", "VII B", "VIII D", "X A", "X B"]},
+  {"name": "Sonia mor", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX C", "IX D", "VIII B", "X C"]},
+  {"name": "Meenakshi", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "VI C", "VIII C", "X A"]},
+  {"name": "Neetika", "designation": "TGT", "maxSubs": null, "classesTaught": ["VI A", "VI B", "VII B", "VII C", "X B"]},
+  {"name": "Priti", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX B", "VI D", "VII A", "VIII A", "VIII D"]},
+  {"name": "Manjeet", "designation": "TGT", "maxSubs": null, "classesTaught": ["VI B", "VI D", "VII A", "VIII A", "VIII B"]},
+  {"name": "Devender", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "IX D", "VI A", "VIII D", "X A"]},
+  {"name": "Himanshi", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX B", "VI C", "X B", "X C"]},
+  {"name": "Naveen Rana", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX B", "IX C", "VII B", "VII C", "VIII C"]},
+  {"name": "Uma", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX B", "IX D", "VI B", "VI C", "X B"]},
+  {"name": "Rakesh", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "VIII A", "VIII B", "X C"]},
+  {"name": "poonam", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX C", "VII C", "VIII C", "X A"]},
+  {"name": "Komal H", "designation": "TGT", "maxSubs": null, "classesTaught": ["VI A", "VI D", "VII A", "VII B", "VIII D"]},
+  {"name": "Kulbir", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX B", "IX C", "VI A", "VI B", "VIII C"]},
+  {"name": "Mohit", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX D", "VII A", "VII B", "X B", "X C"]},
+  {"name": "Suman", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "VI C", "VII C", "VIII A", "VIII D", "X A"]},
+  {"name": "Soni", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "IX B", "IX C", "IX D", "VI A", "VI B", "VI D", "VII A", "VII B", "VIII A", "VIII B", "VIII D"]},
+  {"name": "Sonia Dabas", "designation": "TGT", "maxSubs": null, "classesTaught": ["VI A", "VI B", "VI D", "VII A", "VII B", "VIII A", "VIII B", "VIII D"]},
+  {"name": "Anita lib", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "IX B", "IX C", "IX D", "VI A", "VI B", "VI C", "VI D", "VII A", "VII B", "VII C", "VIII A", "VIII B", "VIII C", "VIII D", "X A", "X B", "X C", "XI A", "XI B", "XI C", "XI D", "XI E", "XII A", "XII B", "XII C", "XII D", "XII E"]},
+  {"name": "Komal Evgc", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "IX B", "IX C", "IX D", "X A", "X B", "X C", "XI A", "XI B", "XI C", "XI D", "XI E", "XII A", "XII B", "XII C", "XII D", "XII E"]},
+  {"name": "Narender", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX C", "IX D", "VI A", "VI B", "VI C", "VI D", "VII A", "VII B", "VII C", "VIII A", "VIII B", "VIII C", "VIII D"]},
+  {"name": "Krishan", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX D", "VI B", "VI D", "VII A", "VII B", "VII C", "VIII B", "VIII C", "VIII D"]},
+  {"name": "Sangeeta", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "IX C", "VI A", "X A", "XI A", "XII A"]},
+  {"name": "Babita", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX B", "IX D", "VI B", "X A", "XI A", "XII A"]},
+  {"name": "pradeep", "designation": "TGT", "maxSubs": null, "classesTaught": ["IX A", "IX B", "IX C", "VI A", "VI C", "VIII A", "X A", "X B", "X C"]},
+  {"name": "depender la", "designation": "LA", "maxSubs": 1, "classesTaught": []},
+  {"name": "shakuntala la", "designation": "LA", "maxSubs": 1, "classesTaught": []},
+  {"name": "narender la", "designation": "LA", "maxSubs": 1, "classesTaught": []},
+  {"name": "RADHA PGT", "designation": "PGT", "maxSubs": 1, "classesTaught": []},
+  {"name": "RADHA TGT", "designation": "TGT", "maxSubs": 1, "classesTaught": []},
+  {"name": "REENA SET", "designation": "SET", "maxSubs": 1, "classesTaught": []},
+  {"name": "MAMTA SET", "designation": "SET", "maxSubs": 1, "classesTaught": []}
+];
+
+const STORAGE_KEY = "school_substitution_app_v2";
+
+let appState = {
+  teachers: [],
+  classes: [],
+  selectedPoolClasses: [],
+  classSets: [],
+  attendance: {},
+  generatedSchedule: [],
+  affinityWeight: 50,
+  preRecessPeriods: 4,
+  postRecessPeriods: 4,
+  firstStartTime: "08:20",
+  recessStartTime: "11:00",
+  recessEndTime: "11:20",
+  lastEndTime: "14:00",
+  alwaysShowTime: false,
+  globalMaxCap: 0
+};
+
+function formatMins12h(totalMins) {
+  let h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  if (h === 0) h = 12;
+  else if (h > 12) h -= 12;
+  return `${h}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+function formatMinsShort(totalMins) {
+  let h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  if (h === 0) h = 12;
+  else if (h > 12) h -= 12;
+  return `${h}:${String(m).padStart(2, '0')}`;
+}
+
+function parseTimeStrToMins(str, fallbackMins) {
+  if (!str || typeof str !== 'string') return fallbackMins;
+  const m = str.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return fallbackMins;
+  const hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+  if (isNaN(hh) || isNaN(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return fallbackMins;
+  return hh * 60 + mm;
+}
+
+function getPeriodConfig() {
+  const pre = Math.max(1, Math.min(6, parseInt(appState.preRecessPeriods, 10) || 4));
+  const post = Math.max(1, Math.min(6, parseInt(appState.postRecessPeriods, 10) || 4));
+  const total = pre + post;
+  const showTime = total < 8 || Boolean(appState.alwaysShowTime);
+
+  let preStart = parseTimeStrToMins(appState.firstStartTime, 500);
+  let recStart = parseTimeStrToMins(appState.recessStartTime, 660);
+  let recEnd = parseTimeStrToMins(appState.recessEndTime, 680);
+  let postEnd = parseTimeStrToMins(appState.lastEndTime, 840);
+  if (recStart < preStart) recStart = preStart;
+  if (recEnd < recStart) recEnd = recStart;
+  if (postEnd < recEnd) postEnd = recEnd;
+
+  const preSpan = Math.max(0, recStart - preStart);
+  const postSpan = Math.max(0, postEnd - recEnd);
+  const periods = [];
+  for (let i = 0; i < pre; i++) {
+    const s = preStart + Math.round((i * preSpan) / pre);
+    const e = preStart + Math.round(((i + 1) * preSpan) / pre);
+    periods.push({ num: i + 1, label: `P${i + 1}`, shortTime: `${formatMinsShort(s)}–${formatMinsShort(e)}`, isFirstHalf: true, isPreRecessLast: i === pre - 1 });
+  }
+  for (let j = 0; j < post; j++) {
+    const s = recEnd + Math.round((j * postSpan) / post);
+    const e = recEnd + Math.round(((j + 1) * postSpan) / post);
+    periods.push({ num: pre + j + 1, label: `P${pre + j + 1}`, shortTime: `${formatMinsShort(s)}–${formatMinsShort(e)}`, isFirstHalf: false, isPreRecessLast: false });
+  }
+  return {
+    pre, post, total, showTime, periods,
+    firstStartStr: appState.firstStartTime, recessStartStr: appState.recessStartTime, recessEndStr: appState.recessEndTime, lastEndStr: appState.lastEndTime,
+    firstStart12: formatMins12h(preStart),
+    recessShort: `${formatMinsShort(recStart)}–${formatMinsShort(recEnd)}`,
+    recess12: `${formatMins12h(recStart)}–${formatMins12h(recEnd)}`,
+    lastEnd12: formatMins12h(postEnd),
+    recStartMins: recStart, postStartMins: recEnd
+  };
+}
+
+function setTextSafe(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+function syncPeriodConfigUI() {
+  const cfg = getPeriodConfig();
+  const map = [
+    ['preRecessInput', cfg.pre], ['postRecessInput', cfg.post],
+    ['firstStartTimeInput', cfg.firstStartStr], ['recessStartTimeInput', cfg.recessStartStr],
+    ['recessEndTimeInput', cfg.recessEndStr], ['lastEndTimeInput', cfg.lastEndStr],
+    ['globalMaxCapSelect', String(appState.globalMaxCap || 0)]
+  ];
+  map.forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+  const chk = document.getElementById('alwaysShowTimeCheck');
+  if (chk) chk.checked = Boolean(appState.alwaysShowTime);
+  const totalSel = document.getElementById('totalPeriodsSelect');
+  if (totalSel && Array.from(totalSel.options).some(o => Number(o.value) === cfg.total)) totalSel.value = String(cfg.total);
+
+  const preview = document.getElementById('periodTimingPreview');
+  if (preview) {
+    preview.innerHTML =
+      cfg.periods.filter(p => p.isFirstHalf).map(p => `<span style="background:#e0f2fe;color:#0369a1;padding:2px 6px;border-radius:4px;font-weight:600;">${p.label} (${p.shortTime})</span>`).join('') +
+      `<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-weight:700;">Recess ${cfg.recessShort}</span>` +
+      cfg.periods.filter(p => !p.isFirstHalf).map(p => `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-weight:600;">${p.label} (${p.shortTime})</span>`).join('');
+  }
+  setTextSafe('attHalfQuotaTh', `Custom Quota (1st Half P1–P${cfg.pre} / 2nd Half P${cfg.pre + 1}–P${cfg.total})`);
+  setTextSafe('wkHalf1Th', `1st Half (P1–P${cfg.pre})`);
+  setTextSafe('wkHalf2Th', `2nd Half (P${cfg.pre + 1}–P${cfg.total})`);
+  setTextSafe('chartHeadingTitle', `${cfg.total}-Period Class Set Substitution & Arrangement Chart` + (cfg.showTime ? ' (With Allotted Timings)' : ''));
+}
+
+function onTotalPeriodsChange(val) {
+  const total = Math.max(2, Math.min(12, parseInt(val, 10) || 8));
+  appState.preRecessPeriods = Math.ceil(total / 2);
+  appState.postRecessPeriods = Math.max(1, total - appState.preRecessPeriods);
+  saveState(); syncPeriodConfigUI(); renderActiveSets(); renderAttendanceTable();
+  if (appState.classSets.length && appState.generatedSchedule.length) generateTimetable(); else renderTimetableView();
+}
+function onRecessSplitChange() {
+  appState.preRecessPeriods = Math.max(1, Math.min(6, parseInt(document.getElementById('preRecessInput').value, 10) || 1));
+  appState.postRecessPeriods = Math.max(1, Math.min(6, parseInt(document.getElementById('postRecessInput').value, 10) || 1));
+  saveState(); syncPeriodConfigUI(); renderActiveSets(); renderAttendanceTable();
+  if (appState.classSets.length && appState.generatedSchedule.length) generateTimetable(); else renderTimetableView();
+}
+function onScheduleTimesChange() {
+  [['firstStartTimeInput','firstStartTime'],['recessStartTimeInput','recessStartTime'],['recessEndTimeInput','recessEndTime'],['lastEndTimeInput','lastEndTime']].forEach(([id,k])=>{
+    const el = document.getElementById(id); if (el && el.value) appState[k] = el.value;
+  });
+  saveState(); syncPeriodConfigUI(); renderTimetableView();
+}
+function onAlwaysShowTimeChange(checked) { appState.alwaysShowTime = Boolean(checked); saveState(); syncPeriodConfigUI(); renderTimetableView(); }
+function onGlobalMaxCapChange(val) {
+  appState.globalMaxCap = Math.max(0, Math.min(12, parseInt(val, 10) || 0));
+  saveState(); syncPeriodConfigUI(); renderAttendanceTable(); renderTeachersDirectory();
+  if (appState.classSets.length && appState.generatedSchedule.length) generateTimetable();
+}
+
+function loadState() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try {
+      const p = JSON.parse(saved);
+      appState.teachers = Array.isArray(p.teachers) && p.teachers.length ? p.teachers : JSON.parse(JSON.stringify(DEFAULT_TEACHERS));
+      appState.classes = Array.isArray(p.classes) && p.classes.length ? p.classes : [...DEFAULT_CLASSES];
+      appState.classSets = Array.isArray(p.classSets) ? p.classSets : [];
+      appState.attendance = p.attendance && typeof p.attendance === 'object' ? p.attendance : {};
+      appState.generatedSchedule = Array.isArray(p.generatedSchedule) ? p.generatedSchedule : [];
+      appState.affinityWeight = p.affinityWeight ?? 50;
+      appState.preRecessPeriods = p.preRecessPeriods ? Math.max(1, Math.min(6, Number(p.preRecessPeriods))) : 4;
+      appState.postRecessPeriods = p.postRecessPeriods ? Math.max(1, Math.min(6, Number(p.postRecessPeriods))) : 4;
+      appState.firstStartTime = p.firstStartTime || "08:20";
+      appState.recessStartTime = p.recessStartTime || "11:00";
+      appState.recessEndTime = p.recessEndTime || "11:20";
+      appState.lastEndTime = p.lastEndTime || "14:00";
+      appState.alwaysShowTime = Boolean(p.alwaysShowTime);
+      appState.globalMaxCap = p.globalMaxCap ? Math.max(0, Math.min(12, Number(p.globalMaxCap))) : 0;
+    } catch (e) {
+      appState.teachers = JSON.parse(JSON.stringify(DEFAULT_TEACHERS));
+      appState.classes = [...DEFAULT_CLASSES];
+      appState.classSets = [];
+      appState.attendance = {};
+      appState.generatedSchedule = [];
+    }
+  } else {
+    appState.teachers = JSON.parse(JSON.stringify(DEFAULT_TEACHERS));
+    appState.classes = [...DEFAULT_CLASSES];
+    saveState();
+  }
+  syncAffinitySliderUI(); syncPeriodConfigUI(); updateSavedBanner();
+}
+
+function syncAffinitySliderUI() {
+  const val = Math.max(0, Math.min(100, Number(appState.affinityWeight ?? 50)));
+  const s = document.getElementById('affinitySlider'), l = document.getElementById('affinitySliderVal');
+  if (s) s.value = val;
+  if (l) l.textContent = `${val}%`;
+}
+function onAffinitySliderChange(val) {
+  appState.affinityWeight = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+  syncAffinitySliderUI();
+  saveState();
+  if (appState.classSets.length) generateTimetable();
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      teachers: appState.teachers, classes: appState.classes, classSets: appState.classSets,
+      attendance: appState.attendance, generatedSchedule: appState.generatedSchedule,
+      affinityWeight: appState.affinityWeight, preRecessPeriods: appState.preRecessPeriods,
+      postRecessPeriods: appState.postRecessPeriods, firstStartTime: appState.firstStartTime,
+      recessStartTime: appState.recessStartTime, recessEndTime: appState.recessEndTime,
+      lastEndTime: appState.lastEndTime, alwaysShowTime: appState.alwaysShowTime, globalMaxCap: appState.globalMaxCap
+    }));
+  } catch (e) {}
+  updateSavedBanner();
+}
+function updateSavedBanner() {
+  setTextSafe('topSavedStatus', `Saved in Browser: ${appState.teachers.length} Teachers | ${appState.classes.length} Classes`);
+}
+function resetToDefaultData(confirmPrompt = true) {
+  if (confirmPrompt && !confirm("Restore original preloaded teachers & classes?")) return;
+  appState.teachers = JSON.parse(JSON.stringify(DEFAULT_TEACHERS));
+  appState.classes = [...DEFAULT_CLASSES];
+  appState.attendance = {};
+  saveState(); renderAll();
+}
+
+const ROMAN_ORDER = { "I":1,"II":2,"III":3,"IV":4,"V":5,"VI":6,"VII":7,"VIII":8,"IX":9,"X":10,"XI":11,"XII":12 };
+function compareClasses(a, b) {
+  const pa = String(a||"").trim().toUpperCase().split(/\s+/), pb = String(b||"").trim().toUpperCase().split(/\s+/);
+  const ra = ROMAN_ORDER[pa[0]] ?? 999, rb = ROMAN_ORDER[pb[0]] ?? 999;
+  return ra !== rb ? ra - rb : pa.slice(1).join(" ").localeCompare(pb.slice(1).join(" "));
+}
+function sortClassPool() {
+  appState.classes = Array.from(new Set((appState.classes || []).map(c => String(c).trim().toUpperCase()).filter(Boolean))).sort(compareClasses);
+}
+
+const TEACHER_ALLOWED_CLASSES = { "sunita": ["XII B", "XI B"] };
+const UPTO_8TH_ONLY_NAMES = ["narender la", "depender la", "shakuntala la"];
+const SPECIAL_TEACHER_NAMES = ["narender la", "depender la", "shakuntala la", "radha tgt", "radha pgt", "mamta set", "reena set"];
+
+function isUpto8thOnlyTeacher(t) {
+  if (t.upto8thOnly === true || t.customRule === 'UPTO_8TH_ONLY' || t.customRule === 'SPECIAL_UPTO_8TH') return true;
+  if (t.upto8thOnly === false) return false;
+  return UPTO_8TH_ONLY_NAMES.includes(String(t.name||"").trim().toLowerCase());
+}
+function isClassUpto8th(clsName) {
+  const r = ROMAN_ORDER[String(clsName||"").trim().toUpperCase().split(/\s+/)[0]];
+  return r !== undefined && r <= 8;
+}
+function getAllowedClassesForTeacher(t) {
+  if (Array.isArray(t.allowedClasses) && t.allowedClasses.length) return t.allowedClasses.map(c => String(c).trim().toUpperCase());
+  const n = String(t.name||"").trim().toLowerCase();
+  return TEACHER_ALLOWED_CLASSES[n] ? TEACHER_ALLOWED_CLASSES[n].map(c => c.toUpperCase()) : null;
+}
+function isSpecialCategoryTeacher(t) {
+  if (t.customRule === 'SPECIAL_LAST' || t.customRule === 'SPECIAL_UPTO_8TH' || t.customRule === 'ONE_PERIOD_ONLY') return true;
+  if (t.customRule && t.customRule !== 'CUSTOM_MAX') return false;
+  return SPECIAL_TEACHER_NAMES.includes(String(t.name||"").trim().toLowerCase());
+}
+function getSpecialRule(t) {
+  const n = String(t.name||"").trim().toLowerCase(), cr = t.customRule || "";
+  const allowed = getAllowedClassesForTeacher(t), upto8th = isUpto8thOnlyTeacher(t), isSpec = isSpecialCategoryTeacher(t);
+  const hasCap = t.maxSubs !== null && t.maxSubs !== undefined && t.maxSubs !== "" && !isNaN(Number(t.maxSubs));
+  const capNum = hasCap ? Number(t.maxSubs) : null;
+  let base;
+  if (isSpec) base = hasCap ? { type:"CUSTOM_MAX", isSpecialOnePeriod:true, label:`Special: Max ${capNum}` } : { type:"SPECIAL_LAST", isSpecialOnePeriod:true, label:"Special: Min 1 (Auto)" };
+  else if (cr === "ONE_LESS_NO_P1" || (!cr && (n === "amit" || n === "narender"))) base = { type:"ONE_LESS_NO_P1", noP1:true, isSpecialOnePeriod:false, label:"1 Less & No P1" };
+  else if (hasCap) base = { type:"CUSTOM_MAX", isSpecialOnePeriod:capNum===1, label:`Max ${capNum} Period${capNum===1?'':'s'}` };
+  else base = { type:"STANDARD", isSpecialOnePeriod:false, label:"Standard Fair Share" };
+  if (upto8th) base.label += " | Upto 8th";
+  if (allowed) base.label += ` | Only: ${allowed.join(", ")}`;
+  return base;
+}
+function isSpecialOnePeriodTeacher(t) { return getSpecialRule(t).isSpecialOnePeriod; }
+
+function switchTab(tabId, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
+  const panel = document.getElementById(tabId);
+  if (panel) panel.classList.add('active');
+  const activeBtn = btn || document.querySelector(`nav.tabs button[data-tab="${tabId}"]`);
+  if (activeBtn) activeBtn.classList.add('active');
+  if (tabId === 'tab-classes') { renderClassPool(); renderActiveSets(); }
+  if (tabId === 'tab-attendance') renderAttendanceTable();
+  if (tabId === 'tab-timetable') renderTimetableView();
+  if (tabId === 'tab-teachers') renderTeachersDirectory();
+}
+
+function getAvailablePoolClasses() {
+  sortClassPool();
+  const inSets = new Set();
+  appState.classSets.forEach(s => (s.classes || []).forEach(c => inSets.add(c)));
+  return appState.classes.filter(c => !inSets.has(c));
+}
+function renderClassPool() {
+  const el = document.getElementById('classPoolContainer');
+  if (!el) return;
+  const available = getAvailablePoolClasses();
+  appState.selectedPoolClasses = appState.selectedPoolClasses.filter(c => available.includes(c));
+  if (!available.length) {
+    el.innerHTML = `<p style="color:var(--muted);font-style:italic;">All classes are currently assigned to sets.</p>`;
+    return;
+  }
+  el.innerHTML = available.map(cls => {
+    const safe = cls.replace(/'/g, "\'");
+    return `<div class="class-pill${appState.selectedPoolClasses.includes(cls)?' selected':''}" onclick="togglePoolClass('${safe}')"><span>${cls}</span><span class="del-x" onclick="deleteClass(event,'${safe}')">&times;</span></div>`;
+  }).join('');
+}
+function togglePoolClass(cls) {
+  const i = appState.selectedPoolClasses.indexOf(cls);
+  if (i >= 0) appState.selectedPoolClasses.splice(i, 1); else appState.selectedPoolClasses.push(cls);
+  renderClassPool();
+}
+function clearSelectedPills() { appState.selectedPoolClasses = []; renderClassPool(); }
+function addClass() {
+  const input = document.getElementById('newClassName');
+  if (!input) return;
+  const val = input.value.trim().toUpperCase();
+  if (!val) return;
+  if (!appState.classes.includes(val)) { appState.classes.push(val); sortClassPool(); saveState(); }
+  input.value = '';
+  renderClassPool();
+}
+function deleteClass(e, cls) {
+  if (e) e.stopPropagation();
+  if (!confirm(`Delete class "${cls}"?`)) return;
+  appState.classes = appState.classes.filter(c => c !== cls);
+  appState.selectedPoolClasses = appState.selectedPoolClasses.filter(c => c !== cls);
+  saveState(); renderClassPool();
+}
+function createClassSet() {
+  const selected = appState.selectedPoolClasses.filter(c => getAvailablePoolClasses().includes(c));
+  if (!selected.length) return alert("Select at least one class first.");
+  const sorted = [...selected].sort(compareClasses);
+  appState.classSets.push({ id: 'set_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), name: sorted.join(' + '), classes: sorted, noSubPeriods: [], teachersPerPeriod: 1 });
+  appState.selectedPoolClasses = []; saveState(); renderClassPool(); renderActiveSets();
+}
+function createIndividualSetsForAll() {
+  getAvailablePoolClasses().forEach(c => appState.classSets.push({ id: 'set_' + Date.now() + '_' + c.replace(/\s+/g,''), name: c, classes: [c], noSubPeriods: [], teachersPerPeriod: 1 }));
+  appState.selectedPoolClasses = []; saveState(); renderClassPool(); renderActiveSets();
+}
+function removeClassSet(id) { appState.classSets = appState.classSets.filter(s => s.id !== id); saveState(); renderClassPool(); renderActiveSets(); }
+function clearAllSets() { if (!confirm("Clear all sets?")) return; appState.classSets = []; saveState(); renderClassPool(); renderActiveSets(); }
+function getSetNoSubPeriods(s) { return Array.isArray(s.noSubPeriods) ? s.noSubPeriods : []; }
+function getSetTeachersPerPeriod(s) { const n = parseInt(s.teachersPerPeriod, 10); return (!isNaN(n) && n >= 1) ? n : 1; }
+function updateSetTeachersPerPeriod(id, val) { const s = appState.classSets.find(x => x.id === id); if (s) { s.teachersPerPeriod = Math.max(1, Math.min(10, parseInt(val,10)||1)); saveState(); renderActiveSets(); } }
+function toggleSetNoSubPeriod(id, p) {
+  const s = appState.classSets.find(x => x.id === id); if (!s) return;
+  const set = new Set(getSetNoSubPeriods(s)); if (set.has(p)) set.delete(p); else set.add(p);
+  s.noSubPeriods = Array.from(set).sort((a,b)=>a-b); saveState(); renderActiveSets(); if (appState.generatedSchedule.length) renderTimetableView();
+}
+
+function renderActiveSets() {
+  const el = document.getElementById('activeSetsContainer');
+  if (!el) return;
+  const cfg = getPeriodConfig();
+  if (!appState.classSets.length) { el.innerHTML = `<p style="color:var(--muted);font-style:italic;">No sets created yet.</p>`; return; }
+  el.innerHTML = appState.classSets.map((s, idx) => {
+    const noSub = getSetNoSubPeriods(s).filter(p => p >= 1 && p <= cfg.total);
+    const trCount = getSetTeachersPerPeriod(s);
+    const opts = [1,2,3,4,5,6].map(n => `<option value="${n}" ${trCount===n?'selected':''}>${n} Teacher${n>1?'s':''}</option>`).join('');
+    const pills = cfg.periods.map(p => `<span class="nosub-pill ${noSub.includes(p.num)?'active':''}" onclick="toggleSetNoSubPeriod('${s.id}',${p.num})">P${p.num}${noSub.includes(p.num)?' ✕':''}</span>`).join(' ');
+    return `<div class="set-badge" style="flex-direction:column;align-items:flex-start;gap:0.45rem;width:100%;">
+      <div style="display:flex;justify-content:space-between;align-items:center;width:100%;flex-wrap:wrap;gap:0.4rem;">
+        <span>#${idx+1}: ${s.name}</span>
+        <div style="display:flex;align-items:center;gap:0.45rem;">
+          <span class="sub-count-ctrl"><span>Teachers/Period:</span><select onchange="updateSetTeachersPerPeriod('${s.id}',this.value)">${opts}</select></span>
+          <button type="button" class="btn btn-danger btn-sm" style="padding:1px 6px;" onclick="removeClassSet('${s.id}')">&times;</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:0.25rem;align-items:center;"><span style="font-size:0.73rem;color:var(--muted);">No Sub:</span>${pills}</div>
+    </div>`;
+  }).join('');
+}
+
+function getTeacherAtt(name) {
+  if (!appState.attendance[name]) appState.attendance[name] = { status: 'present', absentPeriods: [], customH1: '', customH2: '' };
+  return appState.attendance[name];
+}
+
+function renderAttendanceTable() {
+  const tbody = document.getElementById('attendanceTableBody');
+  if (!tbody) return;
+  const searchEl = document.getElementById('attendanceSearch');
+  const query = (searchEl ? searchEl.value : '').toLowerCase();
+  const cfg = getPeriodConfig();
+  let presentFull = [], halfOrPartial = [], absentFull = [];
+  let genTotal = 0, genActive = 0, genAbs = 0, spcTotal = 0, spcActive = 0, spcAbs = 0;
+
+  tbody.innerHTML = '';
+  appState.teachers.forEach(t => {
+    const att = getTeacherAtt(t.name);
+    const isSpec = isSpecialOnePeriodTeacher(t);
+    if (isSpec) spcTotal++; else genTotal++;
+    if (att.status === 'present') { presentFull.push(t); if (isSpec) spcActive++; else genActive++; }
+    else if (att.status === 'absent') { absentFull.push(t); if (isSpec) spcAbs++; else genAbs++; }
+    else { halfOrPartial.push({ teacher: t, att }); if (isSpec) spcActive++; else genActive++; }
+
+    if (query && !t.name.toLowerCase().includes(query) && !t.designation.toLowerCase().includes(query)) return;
+    const rule = getSpecialRule(t);
+    const safeName = t.name.replace(/'/g, "\'");
+    const periodBoxes = att.status === 'partial'
+      ? `<div class="period-checks">${cfg.periods.map(p => `<label><input type="checkbox" ${att.absentPeriods.includes(p.num)?'checked':''} onchange="togglePartialPeriod('${safeName}',${p.num},this.checked)">P${p.num}</label>`).join('')}</div>`
+      : `<span style="color:var(--muted);font-size:0.8rem;">&mdash;</span>`;
+    const quotaHtml = att.status === 'partial'
+      ? `<div style="display:flex;gap:0.4rem;align-items:center;"><input type="number" min="0" max="${cfg.pre}" style="width:62px;" value="${att.customH1}" onchange="updateCustomQuota('${safeName}','customH1',this.value)"><span>/</span><input type="number" min="0" max="${cfg.post}" style="width:62px;" value="${att.customH2}" onchange="updateCustomQuota('${safeName}','customH2',this.value)"></div>`
+      : `<span style="color:var(--muted);font-size:0.8rem;">Auto</span>`;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><strong>${t.name}</strong></td>
+      <td><select onchange="updateAttendanceStatus('${safeName}',this.value)">
+        <option value="present" ${att.status==='present'?'selected':''}>Present</option>
+        <option value="absent" ${att.status==='absent'?'selected':''}>Absent</option>
+        <option value="half1" ${att.status==='half1'?'selected':''}>Half-Day: Absent 1st Half</option>
+        <option value="half2" ${att.status==='half2'?'selected':''}>Half-Day: Absent 2nd Half</option>
+        <option value="partial" ${att.status==='partial'?'selected':''}>Partial Absent</option>
+      </select></td>
+      <td>${periodBoxes}</td><td>${quotaHtml}</td>
+      <td><span class="badge badge-special">${rule.label}</span></td><td>${t.designation}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  const bar = document.getElementById('attendanceSummaryBar');
+  if (bar) {
+    bar.innerHTML = `
+      <div class="stat-box"><span>General</span><strong>${genTotal} &rarr; ${genActive} Active (-${genAbs})</strong></div>
+      <div class="stat-box"><span>Special</span><strong>${spcTotal} &rarr; ${spcActive} Active (-${spcAbs})</strong></div>
+      <div class="stat-box"><span>Present</span><strong style="color:var(--success);">${presentFull.length}</strong></div>
+      <div class="stat-box"><span>Half/Partial</span><strong style="color:var(--warn);">${halfOrPartial.length}</strong></div>
+      <div class="stat-box"><span>Absent</span><strong style="color:var(--danger);">${absentFull.length}</strong></div>`;
+  }
+  const pBox = document.getElementById('presentListBox');
+  if (pBox) pBox.innerHTML = presentFull.map(t => `<span class="badge badge-present" style="margin:2px;display:inline-block;">${t.name}</span>`).join('') || 'None';
+  const hpBox = document.getElementById('halfPartialListBox');
+  if (hpBox) hpBox.innerHTML = halfOrPartial.map(({teacher,att}) => `<div><span class="badge badge-half">${teacher.name}</span> <small>${att.status}</small></div>`).join('') || 'None';
+  const aBox = document.getElementById('absentListBox');
+  if (aBox) aBox.innerHTML = absentFull.map(t => `<span class="badge badge-absent" style="margin:2px;display:inline-block;">${t.name}</span>`).join('') || 'None';
+  const selDisp = document.getElementById('selectedLeaveDisplay');
+  if (selDisp) selDisp.innerHTML = `<strong>Selected Leave / Absent:</strong> ${absentFull.length + halfOrPartial.length} teacher(s)`;
+}
+function updateAttendanceStatus(name, status) {
+  const att = getTeacherAtt(name), cfg = getPeriodConfig();
+  att.status = status;
+  if (status === 'partial' && !att.absentPeriods.length) {
+    att.customH1 = prompt(`1st Half quota (P1–P${cfg.pre}) for ${name}:`, "1") ?? "0";
+    att.customH2 = prompt(`2nd Half quota (P${cfg.pre+1}–P${cfg.total}) for ${name}:`, "1") ?? "0";
+  }
+  saveState(); renderAttendanceTable();
+}
+function togglePartialPeriod(name, p, checked) {
+  const att = getTeacherAtt(name);
+  if (checked && !att.absentPeriods.includes(p)) att.absentPeriods.push(p);
+  if (!checked) att.absentPeriods = att.absentPeriods.filter(x => x !== p);
+  saveState(); renderAttendanceTable();
+}
+function updateCustomQuota(name, field, val) { getTeacherAtt(name)[field] = val; saveState(); }
+function resetAllAttendance() { appState.attendance = {}; saveState(); renderAttendanceTable(); }
+
+function normalizeTeacherKey(name) { return String(name||'').toLowerCase().replace(/^\d+[.):\-\s]+/,'').replace(/[^a-z0-9]+/g,' ').trim(); }
+function findBestTeacherMatch(rawName) {
+  const clean = normalizeTeacherKey(rawName);
+  if (!clean || clean.length < 2) return null;
+  let best = null, bestScore = 0;
+  for (const t of appState.teachers) {
+    const tk = normalizeTeacherKey(t.name);
+    const sc = tk === clean ? 1 : (tk.includes(clean) || clean.includes(tk) ? 0.85 : 0);
+    if (sc > bestScore) { bestScore = sc; best = t; }
+  }
+  return bestScore >= 0.52 ? { teacher: best, score: bestScore } : null;
+}
+function parseAttendanceLines(text) {
+  return String(text||'').split(/\r?\n/).map((rawLine, lineIdx) => {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) return null;
+    const mPart = line.match(/^(.+?)\s+((?:p?[1-8](?:\s*[-–—]\s*p?[1-8])?(?:\s*,\s*|\s+))*)([0-4])\s*\/\s*([0-4])$/i);
+    if (mPart) {
+      const match = findBestTeacherMatch(mPart[1]);
+      return { lineIdx, raw: line, name: match?match.teacher.name:mPart[1], status:'partial', absentPeriods:[], customH1:parseInt(mPart[3],10), customH2:parseInt(mPart[4],10), matchedTeacher:match?.teacher||null, error:match?null:'No match' };
+    }
+    const mSt = line.match(/^(.+?)[\s\-–—]+(a|1st|2nd|absent)$/i);
+    const namePart = mSt ? mSt[1] : line, tok = (mSt ? mSt[2] : 'a').toLowerCase();
+    const status = tok === '1st' ? 'half1' : tok === '2nd' ? 'half2' : 'absent';
+    const match = findBestTeacherMatch(namePart);
+    return { lineIdx, raw: line, name: match?match.teacher.name:namePart, status, absentPeriods:[], customH1:'', customH2:'', matchedTeacher:match?.teacher||null, error:match?null:'No match' };
+  }).filter(Boolean);
+}
+function previewPhotoAttendanceText() {
+  const parsed = parseAttendanceLines(document.getElementById('photoOcrText')?.value || '');
+  const prev = document.getElementById('photoOcrPreview');
+  if (prev) prev.innerHTML = parsed.map(i => `<span class="ocr-chip ${i.error?'err':'ok'}">${i.name} (${i.status})</span>`).join('');
+}
+function applyPhotoAttendanceText() {
+  const parsed = parseAttendanceLines(document.getElementById('photoOcrText')?.value || '');
+  let applied = 0;
+  parsed.forEach(i => {
+    if (i.matchedTeacher) {
+      const att = getTeacherAtt(i.matchedTeacher.name);
+      att.status = i.status; att.absentPeriods = i.absentPeriods || [];
+      att.customH1 = i.customH1 !== '' ? String(i.customH1) : '';
+      att.customH2 = i.customH2 !== '' ? String(i.customH2) : '';
+      applied++;
+    }
+  });
+  saveState(); renderAttendanceTable();
+  setTextSafe('photoOcrStatus', `Applied ${applied} attendance entry(ies).`);
+}
+function clearPhotoAttendanceDraft() {
+  const t = document.getElementById('photoOcrText'); if (t) t.value = '';
+  setTextSafe('photoOcrStatus', '');
+  const p = document.getElementById('photoOcrPreview'); if (p) p.innerHTML = '';
+}
+
+function buildTeacherPool(brokenRules = new Set()) {
+  const cfg = getPeriodConfig();
+  const globalCap = Math.max(0, parseInt(appState.globalMaxCap, 10) || 0);
+  const totalSlotsNeeded = appState.classSets.reduce((sum, s) => sum + Math.max(0, cfg.total - getSetNoSubPeriods(s).filter(p=>p>=1&&p<=cfg.total).length) * getSetTeachersPerPeriod(s), 0);
+  const pool = [];
+
+  appState.teachers.forEach(t => {
+    const att = getTeacherAtt(t.name);
+    if (att.status === 'absent') return;
+    const rule = getSpecialRule(t);
+    const hasCap = t.maxSubs !== null && t.maxSubs !== undefined && t.maxSubs !== "" && !isNaN(Number(t.maxSubs));
+    let maxTotal = rule.type === 'CUSTOM_MAX' && hasCap ? Math.max(0, Math.min(cfg.total, Number(t.maxSubs))) : cfg.total;
+    let maxH1 = cfg.pre, maxH2 = cfg.post, absentPeriods = [];
+
+    if (att.status === 'half1') { maxH1 = 0; absentPeriods = Array.from({length:cfg.pre},(_,i)=>i+1); }
+    else if (att.status === 'half2') { maxH2 = 0; absentPeriods = Array.from({length:cfg.post},(_,i)=>cfg.pre+i+1); }
+    else if (att.status === 'partial') {
+      absentPeriods = [...att.absentPeriods];
+      maxH1 = isNaN(parseInt(att.customH1,10)) ? 0 : parseInt(att.customH1,10);
+      maxH2 = isNaN(parseInt(att.customH2,10)) ? 0 : parseInt(att.customH2,10);
+      maxTotal = maxH1 + maxH2;
+    }
+
+    if (globalCap > 0 && !brokenRules.has('GLOBAL_CAP')) {
+      maxTotal = Math.min(maxTotal, globalCap);
+      maxH1 = Math.min(maxH1, globalCap);
+      maxH2 = Math.min(maxH2, globalCap);
+    }
+
+    pool.push({
+      name: t.name, designation: t.designation, classesTaught: t.classesTaught || [],
+      allowedClasses: brokenRules.has('CLASS_RESTRICTIONS') ? null : getAllowedClassesForTeacher(t),
+      upto8thOnly: brokenRules.has('CLASS_RESTRICTIONS') ? false : isUpto8thOnlyTeacher(t),
+      isSpecialOnePeriod: rule.isSpecialOnePeriod, status: att.status, ruleType: rule.type,
+      absentPeriods, noPeriod1: (rule.type === 'ONE_LESS_NO_P1' || Boolean(rule.noP1)) && !brokenRules.has('NO_P1_RULE'),
+      maxTotal, maxH1, maxH2, assignedH1: 0, assignedH2: 0, assignedSlots: 0, matchedSlots: 0, assignedPeriods: {},
+      targetTotal: rule.isSpecialOnePeriod ? 1 : Math.max(1, Math.round(totalSlotsNeeded / Math.max(1, appState.teachers.length)))
+    });
+  });
+  return pool;
+}
+
+function isSetEligibleForTeacher(tObj, setClasses) {
+  const norm = (setClasses||[]).map(c => String(c).trim().toUpperCase());
+  if (tObj.upto8thOnly && (!norm.length || !norm.every(isClassUpto8th))) return false;
+  if (!tObj.allowedClasses || !tObj.allowedClasses.length) return true;
+  return norm.some(sc => tObj.allowedClasses.includes(sc));
+}
+function teachesSet(tObj, setClasses) {
+  const norm = (setClasses||[]).map(c => String(c).trim().toUpperCase());
+  const list = tObj.allowedClasses?.length ? tObj.allowedClasses : (tObj.classesTaught || []);
+  return norm.some(sc => list.map(c => String(c).trim().toUpperCase()).includes(sc));
+}
+
+function pickBestCandidateForSlot(pool, setRow, period, isFirstHalf, brokenRules = new Set()) {
+  const allowDouble = brokenRules.has('DOUBLE_BOOKING');
+  const ignoreAbsent = brokenRules.has('IGNORE_ABSENT_PERIODS');
+  const candidates = pool.filter(t => {
+    if (!allowDouble && t.assignedPeriods[period]) return false;
+    if (!ignoreAbsent && t.absentPeriods.includes(period)) return false;
+    if (period === 1 && t.noPeriod1) return false;
+    if (!isSetEligibleForTeacher(t, setRow.classes)) return false;
+    if ((t.assignedH1 + t.assignedH2) >= t.maxTotal) return false;
+    if (isFirstHalf && t.assignedH1 >= t.maxH1) return false;
+    if (!isFirstHalf && t.assignedH2 >= t.maxH2) return false;
+    return true;
+  });
+  if (!candidates.length) return null;
+
+  const affinityPct = Math.max(0, Math.min(100, Number(appState.affinityWeight ?? 50))) / 100;
+
+  candidates.sort((a, b) => {
+    const aBusy = a.assignedPeriods[period] ? 1 : 0, bBusy = b.assignedPeriods[period] ? 1 : 0;
+    if (aBusy !== bBusy) return aBusy - bBusy;
+
+    const aTot = a.assignedH1 + a.assignedH2, bTot = b.assignedH1 + b.assignedH2;
+    if (a.isSpecialOnePeriod !== b.isSpecialOnePeriod) {
+      if (a.isSpecialOnePeriod && aTot === 0) return -1;
+      if (b.isSpecialOnePeriod && bTot === 0) return 1;
+    }
+
+    const aRatio = aTot / Math.max(1, a.targetTotal);
+    const bRatio = bTot / Math.max(1, b.targetTotal);
+    if (Math.abs(aRatio - bRatio) > 0.25) return aRatio - bRatio;
+
+    const aMatch = teachesSet(a, setRow.classes) ? 1 : 0;
+    const bMatch = teachesSet(b, setRow.classes) ? 1 : 0;
+
+    if (affinityPct === 0) {
+      if (aMatch !== bMatch) return aMatch - bMatch;
+    } else if (affinityPct >= 0.9) {
+      if (aMatch !== bMatch) return bMatch - aMatch;
+    } else {
+      const aNextRatio = (a.matchedSlots + aMatch) / (a.assignedSlots + 1);
+      const bNextRatio = (b.matchedSlots + bMatch) / (b.assignedSlots + 1);
+      const aErr = Math.abs(aNextRatio - affinityPct) - (aMatch ? affinityPct * 0.35 : 0);
+      const bErr = Math.abs(bNextRatio - affinityPct) - (bMatch ? affinityPct * 0.35 : 0);
+      if (Math.abs(aErr - bErr) > 0.04) return aErr - bErr;
+    }
+
+    const aHalf = isFirstHalf ? a.assignedH1 : a.assignedH2;
+    const bHalf = isFirstHalf ? b.assignedH1 : b.assignedH2;
+    if (aHalf !== bHalf) return aHalf - bHalf;
+    return aTot - bTot;
+  });
+  return candidates[0];
+}
+
+function generateTimetable(brokenRules = new Set()) {
+  if (!appState.classSets.length) return alert("Please create at least one Class Set in Tab 1 first.");
+  const cfg = getPeriodConfig();
+  const pool = buildTeacherPool(brokenRules);
+  const schedule = appState.classSets.map(s => ({
+    setId: s.id, setName: s.name, classes: s.classes,
+    noSubPeriods: getSetNoSubPeriods(s).filter(p => p >= 1 && p <= cfg.total),
+    teachersPerPeriod: getSetTeachersPerPeriod(s),
+    periods: Array(cfg.total).fill(null)
+  }));
+
+  for (let period = 1; period <= cfg.total; period++) {
+    const isFirstHalf = period <= cfg.pre;
+    schedule.forEach(setRow => {
+      if (setRow.noSubPeriods.includes(period)) {
+        setRow.periods[period - 1] = { teacher: "NO SUB", isMatch: false, isNoSub: true, assignments: [] };
+        return;
+      }
+      const picked = [];
+      for (let i = 0; i < setRow.teachersPerPeriod; i++) {
+        const chosen = pickBestCandidateForSlot(pool, setRow, period, isFirstHalf, brokenRules);
+        if (!chosen) { picked.push({ teacher: "UNASSIGNED", isMatch: false }); continue; }
+        const matched = teachesSet(chosen, setRow.classes);
+        chosen.assignedPeriods[period] = setRow.setName;
+        chosen.assignedSlots++;
+        if (matched) chosen.matchedSlots++;
+        if (isFirstHalf) chosen.assignedH1++; else chosen.assignedH2++;
+        picked.push({ teacher: chosen.name, isMatch: matched, brokenRule: brokenRules.size ? Array.from(brokenRules).join('+') : null });
+      }
+      setRow.periods[period - 1] = { teacher: picked.map(x=>x.teacher).join(" + "), isMatch: picked.some(x=>x.isMatch), assignments: picked };
+    });
+  }
+
+  appState.generatedSchedule = schedule;
+  saveState(); renderTimetableView();
+  if (collectUnassignedSlots(schedule).length > 0) openUnassignedModal();
+}
+
+function collectUnassignedSlots(schedule) {
+  const cfg = getPeriodConfig(), list = [];
+  (schedule||[]).forEach((row, setIdx) => {
+    for (let pIdx = 0; pIdx < Math.min(cfg.total, row.periods.length); pIdx++) {
+      const slot = row.periods[pIdx];
+      if (!slot || slot.isNoSub || slot.teacher === 'NO SUB') continue;
+      const items = Array.isArray(slot.assignments) && slot.assignments.length ? slot.assignments : [{ teacher: slot.teacher }];
+      items.forEach((item, subIdx) => { if (!item || item.teacher === 'UNASSIGNED') list.push({ setIdx, setName: row.setName, period: pIdx+1, subIdx }); });
+    }
+  });
+  return list;
+}
+
+function simulateRuleBreakFill(ruleKeysSet) {
+  const cfg = getPeriodConfig(), pool = buildTeacherPool(ruleKeysSet);
+  const simSchedule = JSON.parse(JSON.stringify(appState.generatedSchedule || []));
+  let filledCount = 0, remainingCount = 0;
+  const filledDetails = [];
+  simSchedule.forEach(row => {
+    for (let pIdx = 0; pIdx < Math.min(cfg.total, row.periods.length); pIdx++) {
+      const slot = row.periods[pIdx];
+      if (!slot || slot.isNoSub || slot.teacher === 'NO SUB') continue;
+      const pNum = pIdx + 1, isFirstHalf = pNum <= cfg.pre;
+      slot.assignments = Array.isArray(slot.assignments) ? slot.assignments : [{ teacher: slot.teacher, isMatch: slot.isMatch }];
+      slot.assignments.forEach((item, idx) => {
+        if (!item || item.teacher === 'UNASSIGNED') {
+          const chosen = pickBestCandidateForSlot(pool, row, pNum, isFirstHalf, ruleKeysSet);
+          if (chosen) {
+            const matched = teachesSet(chosen, row.classes);
+            chosen.assignedPeriods[pNum] = row.setName; chosen.assignedSlots++;
+            if (isFirstHalf) chosen.assignedH1++; else chosen.assignedH2++;
+            slot.assignments[idx] = { teacher: chosen.name, isMatch: matched, brokenRule: Array.from(ruleKeysSet).join('+') };
+            filledCount++; filledDetails.push(`${row.setName} P${pNum} → ${chosen.name}`);
+          } else remainingCount++;
+        }
+      });
+      slot.teacher = slot.assignments.map(x=>x.teacher).join(" + ");
+      slot.isMatch = slot.assignments.some(x=>x.isMatch);
+    }
+  });
+  return { filledCount, remainingCount, filledDetails, simSchedule };
+}
+
+function openUnassignedModal() {
+  const unassigned = collectUnassignedSlots(appState.generatedSchedule);
+  if (!unassigned.length) return;
+  setTextSafe('modalUnassignedTotal', unassigned.length);
+  const listEl = document.getElementById('modalUnassignedList');
+  if (listEl) listEl.innerHTML = `<strong>Unassigned:</strong> ${unassigned.map(u=>`${u.setName} P${u.period}`).join(', ')}`;
+  const sugEl = document.getElementById('modalRuleSuggestions');
+  if (sugEl) {
+    sugEl.innerHTML = ['GLOBAL_CAP','CLASS_RESTRICTIONS','NO_P1_RULE','DOUBLE_BOOKING'].map(k => {
+      const sim = simulateRuleBreakFill(new Set([k]));
+      return `<div class="rule-break-card" onclick="applySingleRuleBreak('${k}')"><strong>${k}</strong><span>Fills ${sim.filledCount}</span></div>`;
+    }).join('');
+  }
+  const bd = document.getElementById('unassignedModalBackdrop');
+  if (bd) bd.classList.add('open');
+}
+function closeUnassignedModal() { const bd = document.getElementById('unassignedModalBackdrop'); if (bd) bd.classList.remove('open'); }
+function applySingleRuleBreak(key) {
+  const res = simulateRuleBreakFill(new Set([key]));
+  appState.generatedSchedule = res.simSchedule; saveState(); renderTimetableView();
+  if (res.remainingCount === 0) closeUnassignedModal();
+}
+function applySelectedRuleBreaks() { applySingleRuleBreak('DOUBLE_BOOKING'); }
+function buildPeriodHeaderLabels(cfg) { return cfg.periods.map(p => cfg.showTime ? `${p.label} (${p.shortTime})` : `Period ${p.num}`); }
+
+function renderTimetableView() {
+  const cfg = getPeriodConfig();
+  syncPeriodConfigUI();
+  const dateEl = document.getElementById('scheduleDate');
+  const dayEl = document.getElementById('daySelect');
+  const dateVal = dateEl ? dateEl.value : '';
+  const dayText = dayEl && dayEl.selectedOptions[0] ? dayEl.selectedOptions[0].text : '';
+  setTextSafe('timetableMeta', `${dateVal} | ${dayText}${cfg.showTime ? ` | ${cfg.firstStart12} – ${cfg.lastEnd12}` : ''}`);
+
+  const thead = document.getElementById('generatedTableHead');
+  if (thead) {
+    thead.innerHTML = `<tr><th>Set #</th><th>Class Set</th>${cfg.periods.map((p,idx)=>`<th${idx===cfg.pre-1?' class="recess-sep"':''}>${p.label}${cfg.showTime?`<br><small>${p.shortTime}</small>`:''}</th>`).join('')}</tr>`;
+  }
+
+  const tbody = document.getElementById('generatedTableBody');
+  const statsEl = document.getElementById('allocationStats');
+  const wkBody = document.getElementById('workloadTableBody');
+  if (!tbody) return;
+
+  if (!appState.generatedSchedule.length) {
+    tbody.innerHTML = `<tr><td colspan="${cfg.total+2}" style="text-align:center;padding:1.5rem;color:var(--muted);">Click <strong>Generate / Re-Balance Timetable</strong> to build the schedule.</td></tr>`;
+    if (statsEl) statsEl.innerHTML = '';
+    if (wkBody) wkBody.innerHTML = '';
+    return;
+  }
+
+  let totalAssignedSlots = 0, totalMatchedSlots = 0;
+  tbody.innerHTML = appState.generatedSchedule.map((row, idx) => {
+    const cells = Array.from({length:cfg.total},(_,i)=>row.periods[i]||null).map((slot,pIdx)=>{
+      const sep = pIdx === cfg.pre - 1 ? ' class="recess-sep"' : '';
+      if (slot && (slot.isNoSub || slot.teacher === 'NO SUB')) return `<td${sep} class="set-no-sub-cell">NO SUB</td>`;
+      if (!slot) return `<td${sep} style="color:var(--danger);font-weight:bold;">UNASSIGNED</td>`;
+      const list = Array.isArray(slot.assignments)&&slot.assignments.length ? slot.assignments : [{teacher:slot.teacher,isMatch:slot.isMatch}];
+      const lines = list.map(item => {
+        if (!item || item.teacher === 'UNASSIGNED') return `<span class="multi-tr-line" style="color:var(--danger);font-weight:bold;">UNASSIGNED</span>`;
+        totalAssignedSlots++;
+        if (item.isMatch) totalMatchedSlots++;
+        return `<span class="multi-tr-line">${item.teacher}${item.isMatch?'<span class="match-tag">★</span>':''}</span>`;
+      }).join('');
+      return `<td${sep}>${lines}</td>`;
+    }).join('');
+    return `<tr><td><strong>${idx+1}</strong></td><td><strong>${row.setName}</strong></td>${cells}</tr>`;
+  }).join('');
+
+  const teacherStats = {};
+  appState.teachers.forEach(t => {
+    const att = getTeacherAtt(t.name), rule = getSpecialRule(t);
+    teacherStats[t.name] = { name:t.name, designation:t.designation, isSpecial:rule.isSpecialOnePeriod, status:att.status, ruleLabel:rule.label, h1:0, h2:0, assignments:[] };
+  });
+  appState.generatedSchedule.forEach(row => {
+    row.periods.forEach((slot, pIdx) => {
+      if (!slot || slot.isNoSub || slot.teacher === 'NO SUB') return;
+      const list = Array.isArray(slot.assignments)&&slot.assignments.length ? slot.assignments : [{teacher:slot.teacher}];
+      const pNum = pIdx + 1;
+      list.forEach(item => {
+        if (item?.teacher && item.teacher !== 'UNASSIGNED' && teacherStats[item.teacher]) {
+          if (pNum <= cfg.pre) teacherStats[item.teacher].h1++; else teacherStats[item.teacher].h2++;
+          teacherStats[item.teacher].assignments.push(`P${pNum}: ${row.setName}`);
+        }
+      });
+    });
+  });
+
+  if (wkBody) {
+    wkBody.innerHTML = Object.values(teacherStats).map(st => `
+      <tr>
+        <td><strong>${st.name}</strong></td><td>${st.designation}</td><td>${st.status}</td>
+        <td>${st.h1}</td><td>${st.h2}</td><td><strong>${st.h1+st.h2}</strong></td>
+        <td>${st.ruleLabel}</td><td style="font-size:0.8rem;">${st.assignments.join(', ')||'&mdash;'}</td>
+      </tr>`).join('');
+  }
+
+  const activeGenCount = appState.teachers.filter(t => !isSpecialOnePeriodTeacher(t) && getTeacherAtt(t.name).status !== 'absent').length;
+  const activeSpcCount = appState.teachers.filter(t => isSpecialOnePeriodTeacher(t) && getTeacherAtt(t.name).status !== 'absent').length;
+  const genAssignedTotal = Object.values(teacherStats).filter(s=>!s.isSpecial).reduce((a,b)=>a+b.h1+b.h2,0);
+  const spcAssignedTotal = Object.values(teacherStats).filter(s=>s.isSpecial).reduce((a,b)=>a+b.h1+b.h2,0);
+  const avgPerGen = activeGenCount > 0 ? (genAssignedTotal / activeGenCount).toFixed(2) : '0.00';
+  const totalNeeded = appState.generatedSchedule.reduce((sum, r) => sum + Math.max(0, cfg.total - (r.noSubPeriods ? r.noSubPeriods.filter(p=>p<=cfg.total).length : 0)) * (r.teachersPerPeriod || 1), 0);
+
+  const summaryChips = Object.values(teacherStats)
+    .filter(s => s.status !== 'absent' || (s.h1 + s.h2) > 0)
+    .sort((a,b) => (b.h1+b.h2) - (a.h1+a.h2) || a.name.localeCompare(b.name))
+    .map(s => {
+      const tot = s.h1 + s.h2;
+      const bg = s.isSpecial ? '#fae8ff' : (tot > 0 ? '#dcfce7' : '#f1f5f9');
+      const fg = s.isSpecial ? '#86198f' : (tot > 0 ? '#166534' : '#64748b');
+      return `<span class="teacher-summary-chip" style="background:${bg};color:${fg};">${s.name}: <strong>${tot}</strong></span>`;
+    }).join('');
+
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:0.85rem;width:100%;">
+        <div class="stat-box"><span>Total Class Sets</span><strong>${appState.generatedSchedule.length}</strong></div>
+        <div class="stat-box"><span>Slots Filled</span><strong>${totalAssignedSlots} / ${totalNeeded}</strong></div>
+        <div class="stat-box"><span>Active General</span><strong>${activeGenCount} <small style="color:var(--muted);">(${genAssignedTotal})</small></strong></div>
+        <div class="stat-box"><span>Active Special</span><strong style="color:#86198f;">${activeSpcCount} <small style="color:var(--muted);">(${spcAssignedTotal})</small></strong></div>
+        <div class="stat-box"><span>Avg / General</span><strong>${avgPerGen}</strong></div>
+        <div class="stat-box"><span>Affinity Matches (★)</span><strong style="color:var(--accent);">${totalMatchedSlots}</strong></div>
+      </div>
+      <div style="width:100%;background:#fff;padding:0.65rem 0.85rem;border-radius:6px;border:1px solid #dbeafe;margin-top:0.35rem;">
+        <div style="font-size:0.78rem;font-weight:700;color:var(--primary);margin-bottom:0.35rem;">Number of Substitutions Per Teacher (Short Summary):</div>
+        <div>${summaryChips || 'No active teachers'}</div>
+      </div>`;
+  }
+
+  const unassignedNow = collectUnassignedSlots(appState.generatedSchedule);
+  setTextSafe('unassignedCountBadge', unassignedNow.length);
+  const resBtn = document.getElementById('openUnassignedModalBtn');
+  if (resBtn) resBtn.style.display = unassignedNow.length ? 'inline-flex' : 'none';
+}
+
+function isCapacitorNativeReady() {
+  const cap = window.Capacitor;
+  return Boolean(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform() && cap.Plugins?.Filesystem && cap.Plugins?.Share);
+}
+function uint8ToBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+async function saveBinaryExport(filename, mimeType, bytes, fallbackFn) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (isCapacitorNativeReady()) {
+    const { Filesystem, Share } = window.Capacitor.Plugins;
+    const writeRes = await Filesystem.writeFile({ path: filename, data: uint8ToBase64(u8), directory: 'CACHE' });
+    await Share.share({ title: filename, text: filename, url: writeRes.uri, dialogTitle: 'Save or Share File' });
+    return;
+  }
+  if (window.AndroidExport && typeof window.AndroidExport.saveBase64File === 'function') {
+    window.AndroidExport.saveBase64File(filename, mimeType, uint8ToBase64(u8));
+    return;
+  }
+  try {
+    const blob = new Blob([u8], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = filename;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  } catch { if (typeof fallbackFn === 'function') fallbackFn(); }
+}
+
+async function exportToExcel() {
+  if (!appState.generatedSchedule.length) return alert("Please generate the timetable first.");
+  if (typeof XLSX === 'undefined') return alert("Excel library (SheetJS) is not loaded.");
+  const cfg = getPeriodConfig(), wb = XLSX.utils.book_new();
+  const dateVal = document.getElementById('scheduleDate').value, dayText = document.getElementById('daySelect').selectedOptions[0].text;
+  const wsData1 = [
+    ["SCHOOL SUBSTITUTION & COMBINED-CLASS TIMETABLE"],
+    [`Date: ${dateVal}`, `Day: ${dayText}`, `Timing: ${cfg.firstStart12} – ${cfg.lastEnd12} (Recess: ${cfg.recess12})`],
+    [],
+    ["Set #", "Class Set", ...buildPeriodHeaderLabels(cfg)]
+  ];
+  appState.generatedSchedule.forEach((row, idx) => {
+    const rowPeriods = Array.from({length:cfg.total},(_,i)=>row.periods[i]||null);
+    wsData1.push([idx+1, row.setName, ...rowPeriods.map(p => p ? (p.isNoSub ? "NO SUB" : p.teacher) : "UNASSIGNED")]);
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData1), "Substitution Timetable");
+
+  const wsData2 = [["Teacher Name","Designation","Status",`1st Half (P1-P${cfg.pre})`,`2nd Half (P${cfg.pre+1}-P${cfg.total})`,"Total","Rule","Assigned"]];
+  document.querySelectorAll('#workloadTableBody tr').forEach(tr => wsData2.push(Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim())));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData2), "Teacher Workload");
+
+  const filename = `Substitution_Timetable_${dateVal}.xlsx`;
+  const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  await saveBinaryExport(filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', wbout, () => XLSX.writeFile(wb, filename));
+}
+
+async function exportToPDF() {
+  if (!appState.generatedSchedule.length) return alert("Please generate the timetable first.");
+  const jsPDFCtor = window.jspdf && window.jspdf.jsPDF;
+  if (!jsPDFCtor) { alert("PDF library (jsPDF) did not load. Opening Print dialog."); printTimetableNative(); return; }
+  const cfg = getPeriodConfig(), doc = new jsPDFCtor({ orientation:'landscape', unit:'pt', format:'a4' });
+  const dateVal = document.getElementById('scheduleDate').value, dayText = document.getElementById('daySelect').selectedOptions[0].text;
+  doc.setFontSize(15); doc.setTextColor(30,58,138);
+  doc.text("School Substitution & Combined-Class Timetable", 40, 38);
+  doc.setFontSize(10); doc.setTextColor(80,80,80);
+  doc.text(`Date: ${dateVal} | ${dayText} | Recess: ${cfg.recess12} | ${cfg.firstStart12} – ${cfg.lastEnd12}`, 40, 54);
+  const head = [["#", "Class Set", ...cfg.periods.map(p => cfg.showTime ? `${p.label}\n${p.shortTime}` : p.label)]];
+  const body = appState.generatedSchedule.map((row, idx) => {
+    const rowPeriods = Array.from({length:cfg.total},(_,i)=>row.periods[i]||null);
+    return [idx+1, row.setName, ...rowPeriods.map(p => p ? (p.isNoSub ? "NO SUB" : p.teacher) : "UNASSIGNED")];
+  });
+  if (typeof doc.autoTable === 'function') doc.autoTable({ startY:66, head, body, theme:'grid', headStyles:{fillColor:[30,58,138],textColor:255,fontStyle:'bold'}, styles:{fontSize:8.5,cellPadding:4} });
+  const filename = `Substitution_Timetable_${dateVal}.pdf`;
+  await saveBinaryExport(filename, 'application/pdf', new Uint8Array(doc.output('arraybuffer')), () => doc.save(filename));
+}
+
+async function printTimetableNative() {
+  if (!appState.generatedSchedule.length) return alert("Please generate the timetable first.");
+  if (isCapacitorNativeReady() && window.Capacitor.Plugins.Printer) { await window.Capacitor.Plugins.Printer.print({ content: document.getElementById('generatedTable')?.outerHTML || '' }); return; }
+  if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) { await exportToPDF(); return; }
+  const prevTab = document.querySelector('.tab-panel.active'), prevBtn = document.querySelector('nav.tabs button.active'), ttTab = document.getElementById('tab-timetable');
+  if (ttTab && prevTab !== ttTab) { document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active')); ttTab.classList.add('active'); }
+  try { window.print(); } catch { await exportToPDF(); } finally {
+    if (prevTab && prevBtn && prevTab !== ttTab) {
+      document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active')); prevTab.classList.add('active');
+      document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active')); prevBtn.classList.add('active');
+    }
+  }
+}
+
+function handleExcelUpload(inputId) {
+  const file = document.getElementById(inputId)?.files?.[0];
+  if (!file) return alert("Choose an Excel file first.");
+  if (typeof XLSX === 'undefined') return alert("SheetJS not loaded.");
+  const reader = new FileReader();
+  reader.onload = e => {
+    const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+    const extractedTeachers = {}, extractedClasses = new Set();
+    const daywiseName = wb.SheetNames.find(s => s.trim().toLowerCase() === 'daywise');
+    if (daywiseName) {
+      XLSX.utils.sheet_to_json(wb.Sheets[daywiseName], { header: 1 }).forEach((r, idx) => {
+        if (idx < 4 || !r || !r[3]) return;
+        const name = String(r[3]).trim();
+        if (!name || name.toLowerCase() === 'name') return;
+        if (!extractedTeachers[name]) extractedTeachers[name] = { name, designation: String(r[1]||'TGT').trim().toUpperCase(), maxSubs: SPECIAL_TEACHER_NAMES.includes(name.toLowerCase())?1:null, classesTaught: new Set() };
+        for (let p = 5; p <= 12; p++) {
+          const val = r[p] ? String(r[p]).trim() : '';
+          for (const m of val.matchAll(/\b(VI|VII|VIII|IX|X|XI|XII)\s*([A-E])\b/gi)) {
+            const cls = `${m[1].toUpperCase()} ${m[2].toUpperCase()}`;
+            extractedTeachers[name].classesTaught.add(cls); extractedClasses.add(cls);
+          }
+        }
+      });
+    }
+    const finalTeachers = Object.values(extractedTeachers).map(t => ({ ...t, classesTaught: Array.from(t.classesTaught).sort() }));
+    if (finalTeachers.length) {
+      appState.teachers = finalTeachers;
+      if (extractedClasses.size) appState.classes = Array.from(extractedClasses).sort(compareClasses);
+      appState.attendance = {}; saveState(); renderAll();
+      setTextSafe('uploadStatus', `Uploaded ${finalTeachers.length} teachers & ${appState.classes.length} classes.`);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function onManualTrRuleChange() {
+  const g = document.getElementById('manualTrClassesGroup');
+  if (g) g.style.display = document.getElementById('manualTrRule').value === 'SPECIFIC_CLASSES' ? 'flex' : 'none';
+}
+function addManualTeacher() {
+  const name = document.getElementById('manualTrName').value.trim(); if (!name) return alert("Enter teacher name.");
+  const rule = document.getElementById('manualTrRule').value, maxRaw = document.getElementById('manualTrMax').value;
+  const maxSubs = maxRaw === '' ? (rule==='ONE_PERIOD_ONLY'||rule==='SPECIAL_UPTO_8TH'?1:null) : parseInt(maxRaw,10);
+  const allowedClasses = rule === 'SPECIFIC_CLASSES' ? document.getElementById('manualTrAllowedClasses').value.split(',').map(s=>s.trim().toUpperCase()).filter(Boolean) : null;
+  appState.teachers.push({ name, designation: document.getElementById('manualTrDesig').value, maxSubs, customRule: rule, upto8thOnly: rule==='UPTO_8TH_ONLY'||rule==='SPECIAL_UPTO_8TH', allowedClasses, classesTaught: allowedClasses||[] });
+  saveState(); renderTeachersDirectory(); renderAttendanceTable();
+}
+function updateTeacherMaxSubs(idx, val) {
+  const trimmed = String(val??'').trim();
+  appState.teachers[idx].maxSubs = trimmed === '' ? null : Math.max(0, Math.min(8, parseInt(trimmed,10)));
+  saveState(); renderTeachersDirectory(); renderAttendanceTable();
+}
+function deleteTeacher(idx) {
+  if (!confirm(`Remove teacher "${appState.teachers[idx].name}"?`)) return;
+  appState.teachers.splice(idx, 1); saveState(); renderTeachersDirectory();
+}
+function renderTeachersDirectory() {
+  setTextSafe('teacherCountBadge', appState.teachers.length);
+  const body = document.getElementById('teachersDirectoryBody');
+  if (!body) return;
+  body.innerHTML = appState.teachers.map((t, idx) => `
+    <tr><td>${idx+1}</td><td><strong>${t.name}</strong></td><td>${t.designation}</td>
+      <td><input type="number" min="0" max="12" style="width:78px;" value="${t.maxSubs??''}" onchange="updateTeacherMaxSubs(${idx},this.value)"></td>
+      <td><span class="badge badge-special">${getSpecialRule(t).label}</span></td>
+      <td style="font-size:0.8rem;">${(t.classesTaught||[]).join(', ')||'&mdash;'}</td>
+      <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteTeacher(${idx})">Delete</button></td></tr>`).join('');
+}
+
+function renderAll() {
+  renderClassPool();
+  renderActiveSets();
+  renderAttendanceTable();
+  renderTimetableView();
+  renderTeachersDirectory();
+  updateSavedBanner();
+}
+
+(function init() {
+  try {
+    const dEl = document.getElementById('scheduleDate');
+    if (dEl) dEl.value = new Date().toISOString().split('T')[0];
+    const dow = new Date().getDay();
+    const dayEl = document.getElementById('daySelect');
+    if (dayEl && dow >= 1 && dow <= 6) dayEl.value = String(dow);
+    loadState();
+    renderAll();
+  } catch (err) {
+    console.error('Init error:', err);
+  }
+})();
+</script>
+
+<div id="unassignedModalBackdrop" class="modal-backdrop no-print" onclick="if(event.target===this) closeUnassignedModal()">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.75rem;margin-bottom:0.85rem;">
+      <h2 style="margin:0;font-size:1.15rem;color:#991b1b;">&#9888; Unassigned Substitution Slots Detected (<span id="modalUnassignedTotal">0</span>)</h2>
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeUnassignedModal()">&times; Close</button>
+    </div>
+    <div id="modalUnassignedList" style="background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;padding:0.65rem 0.85rem;margin-bottom:0.9rem;font-size:0.82rem;color:#881337;"></div>
+    <div id="modalRuleSuggestions"></div>
+    <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:1rem;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeUnassignedModal()">Keep Unassigned</button>
+      <button type="button" class="btn btn-primary" onclick="applySelectedRuleBreaks()">Allow Combined Supervision &amp; Fill</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
